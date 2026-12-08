@@ -441,6 +441,19 @@ h1 {
   word-break: break-word;
 }
 
+.card-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.pane-caption {
+  margin: 0 0 10px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+
 .finding-card {
   min-width: 0;
   overflow: hidden;

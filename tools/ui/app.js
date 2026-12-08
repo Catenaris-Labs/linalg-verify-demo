@@ -7,6 +7,9 @@ const CASE_STORY = {
     shortTag: "NaN bug",
     tagCls: "tag-warn",
     suiteSummary: "NaN vs finite",
+    leftNote: "Ascend maxnumf replaces NaN with -0.5, while Original preserves NaN.",
+    rightNote: "Proved equal for every normal finite number without NaN.",
+    curatedCaption: "Proves two theorems: NaN diverges, while all finite inputs match.",
     jumpThm: "finite_inputs_equivalent",
     leftRegex: /(arith\.cmpf|arith\.ori|arith\.select)/,
     rightRegex: /(arith\.maxnumf|arith\.minnumf)/,
@@ -17,6 +20,9 @@ const CASE_STORY = {
     shortTag: "OOB",
     tagCls: "tag-ok",
     suiteSummary: "2D strided bounds",
+    leftNote: "Tail guard keeps all diagonal reads inside the 60-element buffer.",
+    rightNote: "Unguarded %c128 slice reads address 66 beyond buffer capacity.",
+    curatedCaption: "Proves diagonal reads stay in bounds for any valid 2D matrix shape.",
     jumpThm: "parametric_diag_read_in_bounds",
     leftRegex: /(memref\.subview|tensor\.extract_slice)/,
     rightRegex: /%c128/,
@@ -32,6 +38,9 @@ const CASE_STORY = {
     ascendOp: "x + y * 1",
     proofDomain: "∀ x, y",
     proofEq: "x + y = x + y · 1",
+    leftNote: "Ascend lowers x + y to x + y * 1 with identical outputs.",
+    rightNote: "Proved equivalent for all inputs with memory bounds checked.",
+    curatedCaption: "Universal Lean 4 theorem proved for all inputs, not just one sample.",
     jumpThm: "universal_symbolic_equiv",
     leftRegex: /arith\.addf/,
     rightRegex: /(arith\.sitofp|arith\.mulf|arith\.addf)/,
@@ -47,6 +56,9 @@ const CASE_STORY = {
     ascendOp: "absf x",
     proofDomain: "∀ x",
     proofEq: "Original(x) = Ascend(x)",
+    leftNote: "Original and Ascend math.absf produce identical elementwise outputs.",
+    rightNote: "Proved equivalent for all inputs with memory bounds checked.",
+    curatedCaption: "Universal Lean 4 theorem proved for all inputs, not just one sample.",
     jumpThm: "universal_symbolic_equiv",
     leftRegex: /math\.absf/,
     rightRegex: /math\.absf/,
@@ -62,6 +74,9 @@ const CASE_STORY = {
     ascendOp: "x - y * 1",
     proofDomain: "∀ x, y",
     proofEq: "x - y = x - y · 1",
+    leftNote: "Ascend lowers x - y to x - y * 1 with identical outputs.",
+    rightNote: "Proved equivalent for all inputs with memory bounds checked.",
+    curatedCaption: "Universal Lean 4 theorem proved for all inputs, not just one sample.",
     jumpThm: "universal_symbolic_equiv",
     leftRegex: /arith\.subf/,
     rightRegex: /(arith\.sitofp|arith\.mulf|arith\.subf)/,
@@ -425,6 +440,7 @@ function renderEvidenceStrip(c, live) {
             <button id="jumpClampDiffBtn" class="link-btn" type="button">Inspect IR ↓</button>
           </div>
           ${renderClampSvg(inVec, cx.before_out, cx.after_out)}
+          <p class="card-note">${esc(story.leftNote || "")}</p>
         </div>
 
         <div class="finding-card finding-ok">
@@ -436,6 +452,7 @@ function renderEvidenceStrip(c, live) {
             <span class="proof-eq mono">∀ x ∈ [-0.5, 0.5]</span>
             <span class="val-ok">Original(x) = Ascend(x)</span>
           </div>
+          <p class="card-note">${esc(story.rightNote || "")}</p>
         </div>
       </div>
     `;
@@ -464,6 +481,7 @@ function renderEvidenceStrip(c, live) {
             <div class="trace-row">
               ${formatVecHtml([100, 111, 122, 133, 144, 155], new Set(), "")}
             </div>
+            <p class="card-note">${esc(story.leftNote || "")}</p>
           </div>
           <div class="finding-card finding-danger">
             <div class="finding-head">
@@ -471,6 +489,7 @@ function renderEvidenceStrip(c, live) {
               <button id="jumpDiagDiffBtn" class="link-btn" type="button">IR ↓</button>
             </div>
             <div class="trace-row"><span class="val-danger mono">addr 66 ∉ [0, 60)</span></div>
+            <p class="card-note">${esc(story.rightNote || "")}</p>
           </div>
         </div>
       </div>
@@ -499,6 +518,7 @@ function renderEvidenceStrip(c, live) {
           <button id="jumpPairDiffBtn" class="link-btn" type="button">Inspect IR ↓</button>
         </div>
         ${renderPairMatchSvg(story.inputLabel || "x", story.origOp || "Original", story.ascendOp || "Ascend", p?.before_out, p?.after_out)}
+        <p class="card-note">${esc(story.leftNote || "")}</p>
       </div>
       <div class="finding-card finding-ok">
         <div class="finding-head">
@@ -509,6 +529,7 @@ function renderEvidenceStrip(c, live) {
           <span class="proof-eq mono">${esc(story.proofDomain || "∀ inputs")}</span>
           <span class="val-ok">${esc(story.proofEq || "Original = Ascend")}</span>
         </div>
+        <p class="card-note">${esc(story.rightNote || "")}</p>
       </div>
     </div>
   `;
@@ -567,6 +588,8 @@ function renderWorkbench() {
   }
 
   qs("#curatedFilePath").textContent = c.proof_path || c.proof_module;
+  const curatedCapEl = qs("#curatedCaption");
+  if (curatedCapEl) curatedCapEl.textContent = story.curatedCaption || "Universal Lean 4 theorem proved for all valid inputs.";
   const curatedThmsEl = qs("#curatedTheorems");
   if (curatedThmsEl) curatedThmsEl.textContent = (c.curated_theorems || []).join(", ");
   qs("#curatedCodeView").innerHTML = renderCodeLines(c.proof_text || "", "lean", null, "", true);
@@ -1022,7 +1045,7 @@ async function boot() {
     }
 
     if (!liveReady) {
-      const snapResp = await fetch("./snapshot.json?v=4");
+      const snapResp = await fetch("./snapshot.json?v=5");
       if (!snapResp.ok) throw new Error("Neither live API nor ./snapshot.json is reachable.");
       const snap = await snapResp.json();
       state.staticMode = true;
