@@ -1,0 +1,112 @@
+{
+  "schema": "linalg-verify-case-v1",
+  "case_id": "flagos_flaggems_clamp",
+  "mode": "pair",
+  "origin": "FlagOS/FlagGems -> FlagTree Ascend triton-to-linalg",
+  "description": "FlagGems clamp [-0.5, 0.5]: cmpf+une+select vs arith.maxnumf/minnumf (NaN counterexample, finite-equivalent)",
+  "expected_verdict": "COUNTEREXAMPLE_OUTPUT_DIFF",
+  "proof_module": "LinalgVerify.Proofs.FlagOSClamp",
+  "buffers": {
+    "input0": {
+      "dtype": "torch.float32",
+      "storage_elements": 3,
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0
+    },
+    "output0": {
+      "dtype": "torch.float32",
+      "storage_elements": 3,
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0
+    }
+  },
+  "inputs": [
+    "input0"
+  ],
+  "outputs": {
+    "output0": {
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0,
+      "buffer": "output0"
+    }
+  },
+  "before": {
+    "mlir_path": "before.linalg.mlir",
+    "mlir_sha256": "6bda183a1593bc1ef797eb8edce66ec25f55ebfdd68065c26bc3b631b1907f54",
+    "source_ttir": "benchmarks/datasets/programs/flagos/flaggems/clamp/scheme4_flaggems__clamp__call_000/before/stage_000.ttir",
+    "grid": [
+      1,
+      1,
+      1
+    ],
+    "arguments": [
+      {
+        "buffer": "input0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "buffer": "output0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "value": 3,
+        "type": "i32"
+      }
+    ]
+  },
+  "after": {
+    "mlir_path": "after.linalg.mlir",
+    "mlir_sha256": "7887e3c72c9e50a4229e6738d289c874f2868858e031025fca7ba71d94eb3f4e",
+    "source_ttir": "benchmarks/datasets/programs/flagos/flaggems/clamp/scheme4_flaggems__clamp__call_000/after/stage_000.ttir",
+    "grid": [
+      1,
+      1,
+      1
+    ],
+    "arguments": [
+      {
+        "buffer": "input0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "value": -0.5,
+        "type": "fp32"
+      },
+      {
+        "value": 0.5,
+        "type": "fp32"
+      },
+      {
+        "buffer": "output0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "value": 3,
+        "type": "i32"
+      },
+      {
+        "value": 3,
+        "type": "i32"
+      }
+    ]
+  }
+}

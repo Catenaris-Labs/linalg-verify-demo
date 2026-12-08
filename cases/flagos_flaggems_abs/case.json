@@ -1,0 +1,104 @@
+{
+  "schema": "linalg-verify-case-v1",
+  "case_id": "flagos_flaggems_abs",
+  "mode": "pair",
+  "origin": "FlagOS/FlagGems -> FlagTree Ascend triton-to-linalg",
+  "description": "FlagGems elementwise abs (math.absf equivalence)",
+  "expected_verdict": "SAFE_AND_EQUIVALENT",
+  "proof_module": "LinalgVerify.Proofs.FlagOSAbs",
+  "buffers": {
+    "input0": {
+      "dtype": "torch.float32",
+      "storage_elements": 3,
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0
+    },
+    "output0": {
+      "dtype": "torch.float32",
+      "storage_elements": 3,
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0
+    }
+  },
+  "inputs": [
+    "input0"
+  ],
+  "outputs": {
+    "output0": {
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0,
+      "buffer": "output0"
+    }
+  },
+  "before": {
+    "mlir_path": "before.linalg.mlir",
+    "mlir_sha256": "571c876c789cbf1f49edbc3697c5b925748aeed4aa47b58147fbe9ea27bee0eb",
+    "source_ttir": "benchmarks/datasets/programs/flagos/flaggems/abs/scheme4_flaggems__abs__call_000/before/stage_000.ttir",
+    "grid": [
+      1,
+      1,
+      1
+    ],
+    "arguments": [
+      {
+        "buffer": "input0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "buffer": "output0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "value": 3,
+        "type": "i32"
+      }
+    ]
+  },
+  "after": {
+    "mlir_path": "after.linalg.mlir",
+    "mlir_sha256": "c210a4fa566fcfefbae8758d726873ff7f32af05430f5bcaa9c58a6ea83d1c8b",
+    "source_ttir": "benchmarks/datasets/programs/flagos/flaggems/abs/scheme4_flaggems__abs__call_000/after/stage_000.ttir",
+    "grid": [
+      1,
+      1,
+      1
+    ],
+    "arguments": [
+      {
+        "buffer": "input0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "buffer": "output0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "value": 3,
+        "type": "i32"
+      },
+      {
+        "value": 3,
+        "type": "i32"
+      }
+    ]
+  }
+}

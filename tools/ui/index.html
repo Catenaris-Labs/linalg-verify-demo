@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Catenaris Labs · MLIR Linalg Ascend Formal Verifier</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <div class="bg-glow" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#catGrad)" fill-opacity="0.14" stroke="url(#catGrad)" stroke-width="1.6"/>
+          <path d="M18 8L27 13.5V22.5L18 28L9 22.5V13.5L18 8Z" stroke="url(#catGrad)" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M13.5 18L16.7 21.2L23 14.8" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <defs>
+            <linearGradient id="catGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#38bdf8"/>
+              <stop offset="1" stop-color="#34d399"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div>
+          <div class="brand-title">Catenaris Labs <span>/</span> Linalg Verifier</div>
+          <div class="brand-sub">MLIR Linalg · Huawei Ascend Formal Verification</div>
+        </div>
+      </div>
+
+      <nav class="nav-pills" aria-label="Workspace Views">
+        <button class="nav-btn active" data-tab="workbench">Live Pitch Workbench</button>
+        <button class="nav-btn" data-tab="suite">FlagOS Ascend Suite</button>
+        <button class="nav-btn" data-tab="sandbox">Custom IR Sandbox</button>
+        <button class="nav-btn" data-tab="receipts">Audit &amp; Receipts</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div id="trustBadge" class="trust-pill" title="Pure Lean 4 kernel trust base">
+          <span class="dot"></span>
+          <span id="trustText">Lean 4.23.0 · 0 sorry · 0 axiom</span>
+        </div>
+        <button id="themeToggle" class="icon-btn" type="button" title="Toggle Dark / Projector Light theme" aria-label="Toggle theme">
+          <span id="themeIcon">◐</span>
+        </button>
+        <button id="headerRunAllBtn" class="btn btn-accent-outline" type="button">Run Suite (5/5)</button>
+      </div>
+    </header>
+
+    <main class="shell">
+      <div id="toastBanner" class="toast" role="status" hidden></div>
+
+      <!-- TAB 1: LIVE PITCH WORKBENCH -->
+      <section id="tab-workbench" class="tab-panel active">
+        <div class="rail-header">
+          <div>
+            <span class="eyebrow">Real FlagOS → FlagTree Ascend Pipeline</span>
+            <h2>Select Verification Story</h2>
+          </div>
+          <div class="rail-legend">
+            <span class="legend-item"><i class="dot dot-ok"></i>Equivalence</span>
+            <span class="legend-item"><i class="dot dot-warn"></i>NaN Divergence</span>
+            <span class="legend-item"><i class="dot dot-info"></i>Memory Safety + Spec</span>
+          </div>
+        </div>
+
+        <div id="caseRail" class="case-rail"></div>
+
+        <article class="hero-card glass">
+          <div class="hero-top">
+            <div class="hero-copy">
+              <div class="badge-row">
+                <span id="heroStoryTag" class="pill pill-info">Case</span>
+                <span id="heroModeBadge" class="pill pill-subtle">pair</span>
+                <span id="heroOriginBadge" class="pill pill-subtle">FlagOS/FlagGems</span>
+              </div>
+              <h1 id="heroTitle">Loading case...</h1>
+              <p id="heroDesc" class="hero-subtitle"></p>
+            </div>
+            <div class="hero-cta">
+              <div id="heroVerdictBox" class="verdict-box verdict-pending">
+                <span class="verdict-label">LIVE STATUS</span>
+                <strong id="heroVerdictText">Ready to Verify</strong>
+                <span id="heroTimingText" class="verdict-sub">Awaiting Lean 4 kernel check</span>
+              </div>
+              <button id="runLiveCaseBtn" class="btn btn-primary btn-lg" type="button">
+                ▶ Verify Live in Lean 4
+              </button>
+            </div>
+          </div>
+
+          <div class="abi-strip">
+            <div class="abi-group">
+              <span class="abi-label">Huawei Ascend ABI</span>
+              <div id="heroAscendChips" class="chip-list"></div>
+            </div>
+            <div class="abi-group">
+              <span class="abi-label">Dialects</span>
+              <div id="heroDialectChips" class="chip-list"></div>
+            </div>
+          </div>
+
+          <div id="pipelineTracker" class="pipeline-bar">
+            <div class="pipe-step" data-step="parse">
+              <span class="pipe-num">01</span>
+              <div><strong>Parse Ascend MLIR</strong><small>Strict dialect whitelist</small></div>
+            </div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-step" data-step="screen">
+              <span class="pipe-num">02</span>
+              <div><strong>Bounded Evaluator</strong><small>MemRef views &amp; IEEE probes</small></div>
+            </div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-step" data-step="emit">
+              <span class="pipe-num">03</span>
+              <div><strong>Emit VerifyTask.lean</strong><small>Structural AST translation</small></div>
+            </div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-step" data-step="lean">
+              <span class="pipe-num">04</span>
+              <div><strong>Lean 4 Kernel Check</strong><small id="pipeLeanTiming">0 sorry · 0 axiom</small></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Dynamic Visual Evidence Stage -->
+        <section id="evidenceStage" class="evidence-grid"></section>
+
+        <!-- Inspector Tabs -->
+        <section class="inspector-card glass">
+          <div class="inspector-head">
+            <div class="seg-tabs" role="tablist">
+              <button class="seg-btn active" data-subtab="diff" type="button">MLIR IR Diff</button>
+              <button class="seg-btn" data-subtab="emitted" type="button">Generated VerifyTask.lean</button>
+              <button class="seg-btn" data-subtab="curated" type="button">Curated Lean 4 Proof</button>
+              <button class="seg-btn" data-subtab="probes" type="button">ABI Bindings &amp; Probes</button>
+            </div>
+            <div class="inspector-tools">
+              <button id="copyCurrentCodeBtn" class="btn btn-sm" type="button">Copy Snippet</button>
+            </div>
+          </div>
+
+          <div id="subtab-diff" class="subtab-pane active">
+            <div id="diffMeta" class="diff-meta"></div>
+            <div class="diff-grid">
+              <div class="code-pane">
+                <div class="code-pane-head">
+                  <span id="leftPaneTitle">Before</span>
+                  <span id="leftPaneMeta" class="mono-dim"></span>
+                </div>
+                <div id="leftCodeView" class="code-scroll"></div>
+              </div>
+              <div class="code-pane">
+                <div class="code-pane-head">
+                  <span id="rightPaneTitle">After</span>
+                  <span id="rightPaneMeta" class="mono-dim"></span>
+                </div>
+                <div id="rightCodeView" class="code-scroll"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="subtab-emitted" class="subtab-pane">
+            <div class="single-code-head">
+              <span id="emittedFilePath" class="mono-dim">Run live verification to inspect emitted VerifyTask.lean</span>
+              <span id="emittedStatusPill" class="pill pill-subtle">Not emitted yet</span>
+            </div>
+            <div id="emittedCodeView" class="code-scroll code-tall"></div>
+          </div>
+
+          <div id="subtab-curated" class="subtab-pane">
+            <div class="single-code-head">
+              <span id="curatedFilePath" class="mono-dim"></span>
+              <div id="curatedTheoremBadges" class="chip-list"></div>
+            </div>
+            <div id="curatedCodeView" class="code-scroll code-tall"></div>
+          </div>
+
+          <div id="subtab-probes" class="subtab-pane">
+            <div id="probesDetailGrid" class="probes-detail-grid"></div>
+          </div>
+        </section>
+      </section>
+
+      <!-- TAB 2: FLAGOS ASCEND SUITE -->
+      <section id="tab-suite" class="tab-panel">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Batch Kernel Verification</span>
+            <h1>FlagOS Huawei Ascend Benchmark Suite</h1>
+            <p class="hero-subtitle">Real `.linalg.mlir` artifacts lowered via FlagTree (`--triton-to-linalg-incubated`), verified end-to-end by Python bounds/IEEE screening + Lean 4.23.0.</p>
+          </div>
+          <button id="suiteRunAllBtn" class="btn btn-primary btn-lg" type="button">▶ Run Full Suite (5/5)</button>
+        </div>
+
+        <div id="kpiGrid" class="kpi-grid"></div>
+
+        <div class="glass table-card">
+          <table class="suite-table">
+            <thead>
+              <tr>
+                <th>Case ID</th>
+                <th>Mode</th>
+                <th>Dialects</th>
+                <th>Curated Proof Module</th>
+                <th>Live Verdict</th>
+                <th>Lean Check</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="suiteTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: CUSTOM IR SANDBOX -->
+      <section id="tab-sandbox" class="tab-panel">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Interactive Mutation &amp; Live Proof Synthesis</span>
+            <h1>Custom Linalg IR Sandbox</h1>
+            <p class="hero-subtitle">Edit FlagTree Ascend MLIR instructions or inject real semantic/bounds bugs and watch Lean 4 catch or certify the change live.</p>
+          </div>
+          <button id="sandboxVerifyBtn" class="btn btn-primary btn-lg" type="button">▶ Verify Live with Lean 4</button>
+        </div>
+
+        <div class="sandbox-toolbar glass">
+          <div class="sandbox-select-wrap">
+            <label for="sandboxBaseSelect">Base Template</label>
+            <select id="sandboxBaseSelect"></select>
+          </div>
+          <div class="mutation-presets">
+            <span class="abi-label">Pitch Demo Mutations</span>
+            <div class="preset-btns">
+              <button class="btn btn-sm" id="presetResetBtn" type="button">↺ Reset Clean</button>
+              <button class="btn btn-sm btn-warn-outline" id="presetBreakAddBtn" type="button">Break addf → subf</button>
+              <button class="btn btn-sm btn-danger-outline" id="presetOobDiagBtn" type="button">Inject diag %c128 OOB</button>
+              <button class="btn btn-sm" id="presetUnknownOpBtn" type="button">Inject unknown hivm.op</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="sandboxEditorGrid" class="sandbox-editors">
+          <div class="editor-card glass">
+            <div class="editor-head"><strong id="sandboxLeftLabel">Before MLIR</strong></div>
+            <textarea id="sandboxLeftInput" spellcheck="false"></textarea>
+          </div>
+          <div id="sandboxRightCard" class="editor-card glass">
+            <div class="editor-head"><strong id="sandboxRightLabel">After MLIR</strong></div>
+            <textarea id="sandboxRightInput" spellcheck="false"></textarea>
+          </div>
+        </div>
+
+        <div id="sandboxResultPanel" class="glass sandbox-result" hidden></div>
+      </section>
+
+      <!-- TAB 4: AUDIT & RECEIPTS -->
+      <section id="tab-receipts" class="tab-panel">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Cryptographic &amp; Artifact Traceability</span>
+            <h1>Verification Receipts &amp; Runs</h1>
+            <p id="runsDirLabel" class="hero-subtitle">Every verification run writes immutable logs, generated Lean tasks, and JSON receipts under `.local/runs/linalg/workbench/`.</p>
+          </div>
+          <button id="refreshRunsBtn" class="btn" type="button">↻ Refresh Runs</button>
+        </div>
+
+        <div id="receiptsList" class="receipts-list"></div>
+      </section>
+    </main>
+
+    <dialog id="fileModal" class="modal glass">
+      <div class="modal-head">
+        <div>
+          <strong id="modalTitle">Artifact Preview</strong>
+          <small id="modalSubtitle" class="mono-dim"></small>
+        </div>
+        <div class="modal-actions">
+          <a id="modalDownload" class="btn btn-sm" download>Download ↓</a>
+          <button id="modalCloseBtn" class="btn btn-sm" type="button">Close</button>
+        </div>
+      </div>
+      <div id="modalCodeBody" class="code-scroll modal-code"></div>
+    </dialog>
+  </body>
+</html>

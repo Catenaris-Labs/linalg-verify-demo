@@ -1,0 +1,119 @@
+{
+  "schema": "linalg-verify-case-v1",
+  "case_id": "flagos_ascend_diag",
+  "mode": "single_spec",
+  "origin": "FlagOS/FlagGems diag_2d_to_1d -> FlagTree Ascend triton-to-linalg",
+  "description": "Ascend 2D-to-1D strided diagonal extraction with tail-block linalg.fill guard and OOB mutation control",
+  "expected_verdict": "SAFE_AND_SPEC_EQUIVALENT",
+  "spec_kind": "diag_2d_to_1d",
+  "proof_module": "LinalgVerify.Proofs.FlagOSDiagAscend",
+  "buffers": {
+    "input0": {
+      "dtype": "torch.int32",
+      "storage_elements": 60,
+      "shape": [
+        6,
+        10
+      ],
+      "stride": [
+        10,
+        1
+      ],
+      "storage_offset": 0
+    },
+    "output0": {
+      "dtype": "torch.int32",
+      "storage_elements": 6,
+      "shape": [
+        6
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0
+    }
+  },
+  "inputs": [
+    "input0"
+  ],
+  "outputs": {
+    "output0": {
+      "buffer": "output0",
+      "shape": [
+        6
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0
+    }
+  },
+  "kernel": {
+    "mlir_path": "kernel.linalg.mlir",
+    "mlir_sha256": "89a62d2b5cc56f0a6c5be4609812f25e926d0d060f07e7f687e731c61db86380",
+    "source_ttir": "examples/ttir_intro/flagos_diag/kernel.ttir",
+    "grid": [
+      1,
+      1,
+      1
+    ],
+    "arguments": [
+      {
+        "buffer": "input0",
+        "offset": 0,
+        "type": "*i32"
+      },
+      {
+        "buffer": "output0",
+        "offset": 0,
+        "type": "*i32"
+      },
+      {
+        "value": 6,
+        "type": "i32"
+      },
+      {
+        "value": 10,
+        "type": "i32"
+      },
+      {
+        "value": 10,
+        "type": "i32"
+      }
+    ]
+  },
+  "oob_control": {
+    "mlir_path": "kernel_oob_bug.linalg.mlir",
+    "mlir_sha256": "9485ec4fe3f746f02188765483bb520713777c9db96a92006c2d4c7284a5af1a",
+    "expected_verdict": "BOUNDS_VIOLATION",
+    "grid": [
+      1,
+      1,
+      1
+    ],
+    "arguments": [
+      {
+        "buffer": "input0",
+        "offset": 0,
+        "type": "*i32"
+      },
+      {
+        "buffer": "output0",
+        "offset": 0,
+        "type": "*i32"
+      },
+      {
+        "value": 6,
+        "type": "i32"
+      },
+      {
+        "value": 10,
+        "type": "i32"
+      },
+      {
+        "value": 10,
+        "type": "i32"
+      }
+    ]
+  }
+}

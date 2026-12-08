@@ -1,0 +1,130 @@
+{
+  "schema": "linalg-verify-case-v1",
+  "case_id": "flagos_flaggems_add",
+  "mode": "pair",
+  "origin": "FlagOS/FlagGems -> FlagTree Ascend triton-to-linalg",
+  "description": "FlagGems elementwise add (before fused vs after alpha=1)",
+  "expected_verdict": "SAFE_AND_EQUIVALENT",
+  "proof_module": "LinalgVerify.Proofs.FlagOSAdd",
+  "buffers": {
+    "input0": {
+      "dtype": "torch.float32",
+      "storage_elements": 3,
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0
+    },
+    "input1": {
+      "dtype": "torch.float32",
+      "storage_elements": 3,
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0
+    },
+    "output0": {
+      "dtype": "torch.float32",
+      "storage_elements": 3,
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0
+    }
+  },
+  "inputs": [
+    "input0",
+    "input1"
+  ],
+  "outputs": {
+    "output0": {
+      "shape": [
+        3
+      ],
+      "stride": [
+        1
+      ],
+      "storage_offset": 0,
+      "buffer": "output0"
+    }
+  },
+  "before": {
+    "mlir_path": "before.linalg.mlir",
+    "mlir_sha256": "b495ae2cd63e5953c502e5df686c976e73c7b8cc34088f303f494c4aaa5ed590",
+    "source_ttir": "benchmarks/datasets/programs/flagos/flaggems/add/scheme4_flaggems__add__call_000/before/stage_000.ttir",
+    "grid": [
+      1,
+      1,
+      1
+    ],
+    "arguments": [
+      {
+        "buffer": "input0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "buffer": "input1",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "buffer": "output0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "value": 3,
+        "type": "i32"
+      }
+    ]
+  },
+  "after": {
+    "mlir_path": "after.linalg.mlir",
+    "mlir_sha256": "54c302f38b1a1e04fc2db3d4fb9d12c0ec986095d162f9c93cde4bfcb80ed1c5",
+    "source_ttir": "benchmarks/datasets/programs/flagos/flaggems/add/scheme4_flaggems__add__call_000/after/stage_000.ttir",
+    "grid": [
+      1,
+      1,
+      1
+    ],
+    "arguments": [
+      {
+        "buffer": "input0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "buffer": "input1",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "value": 1,
+        "type": "i32"
+      },
+      {
+        "buffer": "output0",
+        "offset": 0,
+        "type": "*fp32"
+      },
+      {
+        "value": 3,
+        "type": "i32"
+      },
+      {
+        "value": 3,
+        "type": "i32"
+      }
+    ]
+  }
+}

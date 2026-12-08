@@ -1,0 +1,7 @@
+name = "LinalgVerify"
+version = "0.1.0"
+defaultTargets = ["LinalgVerify"]
+
+[[lean_lib]]
+name = "LinalgVerify"
+srcDir = "lean/semantics"
