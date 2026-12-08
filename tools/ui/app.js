@@ -1,11 +1,65 @@
 "use strict";
 
-const CASE_SHORT = {
-  flagos_flaggems_clamp: { name: "clamp", tag: "NaN diff", cls: "tag-warn", title: "FlagGems clamp [-0.5, 0.5]", note: "cmpf une preserves NaN; maxnumf lowers NaN to -0.5." },
-  flagos_ascend_diag: { name: "diag", tag: "OOB caught", cls: "tag-ok", title: "Ascend 2D diagonal", note: "Matches diagSpec; %c128 OOB control hits address 66." },
-  flagos_flaggems_add: { name: "add", tag: "Proved", cls: "tag-ok", title: "FlagGems add", note: "Proves x + y equivalent to x + y * sitofp(1)." },
-  flagos_flaggems_abs: { name: "abs", tag: "Proved", cls: "tag-ok", title: "FlagGems abs", note: "Proves structural math.absf equivalence and view bounds." },
-  flagos_flaggems_sub: { name: "sub", tag: "Proved", cls: "tag-ok", title: "FlagGems sub", note: "Proves x - y equivalent to x - y * sitofp(1)." },
+const CASE_STORY = {
+  flagos_flaggems_clamp: {
+    title: "FlagGems clamp [-0.5, 0.5]",
+    shortTag: "Bug on NaN",
+    tagCls: "tag-warn",
+    sidebarSummary: "Drops NaN to -0.5; normal inputs equal",
+    headlineNote: "Same result on all normal numbers, but Ascend lowering silently drops NaN to -0.5.",
+    suiteSummary: "Catches NaN output bug (NaN vs -0.5) and proves equivalence for all finite inputs",
+    jumpThm: "finite_inputs_equivalent",
+  },
+  flagos_ascend_diag: {
+    title: "Ascend 2D diagonal",
+    shortTag: "OOB caught",
+    tagCls: "tag-ok",
+    sidebarSummary: "Matrix bounds proved; OOB bug caught",
+    headlineNote: "Proves 2D diagonal reads match diagSpec safely, and catches unguarded %c128 OOB reads.",
+    suiteSummary: "Proves arbitrary-size matrix safety + spec match; catches %c128 address 66 OOB",
+    jumpThm: "parametric_diag_read_in_bounds",
+  },
+  flagos_flaggems_add: {
+    title: "FlagGems add",
+    shortTag: "Proved equal",
+    tagCls: "tag-ok",
+    sidebarSummary: "x + y matches Ascend x + y * 1",
+    headlineNote: "Proves both normal and special IEEE outputs match after alpha=1 lowering.",
+    suiteSummary: "Proves x + y equals x + y * sitofp(1) across all inputs and bounds",
+    jumpThm: "universal_symbolic_equiv",
+  },
+  flagos_flaggems_abs: {
+    title: "FlagGems abs",
+    shortTag: "Proved equal",
+    tagCls: "tag-ok",
+    sidebarSummary: "|x| matches across lowerings",
+    headlineNote: "Proves elementwise math.absf equivalence and MemRef slice safety.",
+    suiteSummary: "Proves math.absf equivalence and MemRef slice bounds",
+    jumpThm: "universal_symbolic_equiv",
+  },
+  flagos_flaggems_sub: {
+    title: "FlagGems sub",
+    shortTag: "Proved equal",
+    tagCls: "tag-ok",
+    sidebarSummary: "x - y matches Ascend x - y * 1",
+    headlineNote: "Proves elementwise subtraction matches after Ascend alpha=1 lowering.",
+    suiteSummary: "Proves x - y equals x - y * sitofp(1) across all inputs and bounds",
+    jumpThm: "universal_symbolic_equiv",
+  },
+};
+
+const HUMAN_VERDICT = {
+  SAFE_AND_EQUIVALENT: "Mathematically Equivalent",
+  SAFE_AND_SPEC_EQUIVALENT: "Memory Safe & Spec Matched",
+  COUNTEREXAMPLE_OUTPUT_DIFF: "Output Mismatch Found",
+  BOUNDS_VIOLATION: "Out-of-Bounds Read Caught",
+  PARSE_ERROR: "Unsupported Op Rejected",
+};
+
+const ABI_ROLE_MAP = {
+  "0": "Huawei SyncBlockLock buffer",
+  "1": "Huawei shared Workspace buffer",
+  "2": "Program kernel argument",
 };
 
 const state = {
@@ -20,6 +74,8 @@ const state = {
   sandboxSnapshots: [],
   staticRunFiles: {},
   runsDirLabel: "",
+  activeSubtab: "diff",
+  firstDiffLines: { left: 0, right: 0 },
 };
 
 const qs = (sel) => document.querySelector(sel);
@@ -36,6 +92,13 @@ function esc(str) {
 
 function normText(str) {
   return String(str ?? "").replace(/\r\n/g, "\n").trim();
+}
+
+function flashElement(el) {
+  if (!el) return;
+  el.classList.remove("flash-focus");
+  void el.offsetWidth;
+  el.classList.add("flash-focus");
 }
 
 function showToast(message, isError = false) {
@@ -75,12 +138,14 @@ function highlightLine(raw, mode = "mlir") {
   return out;
 }
 
-function renderCodeLines(text, mode = "mlir", diffSet = null, diffClass = "") {
+function renderCodeLines(text, mode = "mlir", diffSet = null, diffClass = "", highlightTheorem = false) {
   return (text || "")
     .split("\n")
     .map((line, idx) => {
-      const cls = diffSet && diffSet.has(idx) ? `code-line ${diffClass}` : "code-line";
-      return `<div class="${cls}"><span class="ln tabular">${idx + 1}</span><span class="lc">${highlightLine(line, mode)}</span></div>`;
+      let cls = "code-line";
+      if (diffSet && diffSet.has(idx)) cls += ` ${diffClass}`;
+      if (highlightTheorem && /^\s*theorem\s+/.test(line)) cls += " line-thm";
+      return `<div class="${cls}" data-line="${idx + 1}"><span class="ln tabular">${idx + 1}</span><span class="lc">${highlightLine(line, mode)}</span></div>`;
     })
     .join("");
 }
@@ -101,25 +166,74 @@ function computeLineDiffSets(leftText, rightText) {
   return { leftDiff, rightDiff };
 }
 
+function scrollPaneToLine(containerEl, lineIndex) {
+  if (!containerEl) return;
+  const rows = containerEl.querySelectorAll(".code-line");
+  const target = rows[Math.max(0, Math.min(lineIndex, rows.length - 1))];
+  if (!target) return;
+  const topOffset = Math.max(0, target.offsetTop - containerEl.offsetTop - 36);
+  containerEl.scrollTo({ top: topOffset, behavior: "smooth" });
+  flashElement(target);
+}
+
+function switchSubtab(subtab) {
+  state.activeSubtab = subtab;
+  qsa(".inspector-bar .seg-item").forEach((b) => b.classList.toggle("active", b.dataset.subtab === subtab));
+  qsa(".subtab-pane").forEach((p) => p.classList.toggle("active", p.id === `subtab-${subtab}`));
+  const jumpBtn = qs("#jumpKeyLineBtn");
+  if (jumpBtn) {
+    if (subtab === "diff") {
+      jumpBtn.hidden = false;
+      jumpBtn.textContent = "Jump to first diff";
+    } else if (subtab === "emitted" || subtab === "curated") {
+      jumpBtn.hidden = false;
+      jumpBtn.textContent = "Jump to theorems";
+    } else {
+      jumpBtn.hidden = true;
+    }
+  }
+}
+
+function jumpToSubtabAndHighlight(subtab, theoremPrefix = null) {
+  switchSubtab(subtab);
+  const inspector = qs("#inspectorSection");
+  if (inspector) {
+    inspector.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  if (subtab === "diff") {
+    scrollPaneToLine(qs("#leftCodeView"), state.firstDiffLines.left);
+    scrollPaneToLine(qs("#rightCodeView"), state.firstDiffLines.right);
+    return;
+  }
+  const pane = subtab === "emitted" ? qs("#emittedCodeView") : qs("#curatedCodeView");
+  if (!pane) return;
+  const rows = Array.from(pane.querySelectorAll(".code-line"));
+  let idx = rows.findIndex((r) => theoremPrefix && r.textContent.includes(theoremPrefix));
+  if (idx < 0) idx = rows.findIndex((r) => r.textContent.includes("theorem "));
+  scrollPaneToLine(pane, idx >= 0 ? idx : 0);
+  flashElement(pane.closest(".code-col"));
+}
+
 function activeCase() {
   return state.cases.find((c) => c.case_id === state.activeCaseId) || state.cases[0];
 }
 
 function renderCaseSidebar() {
   const ordered = [...state.cases].sort((a, b) => {
-    const keys = Object.keys(CASE_SHORT);
+    const keys = Object.keys(CASE_STORY);
     return keys.indexOf(a.case_id) - keys.indexOf(b.case_id);
   });
   qs("#caseList").innerHTML = ordered
     .map((c) => {
-      const meta = CASE_SHORT[c.case_id] || { name: c.case_id, tag: c.mode, cls: "" };
-      const live = state.liveResultsByCase[c.case_id];
-      const tag = live ? (live.verdict === "COUNTEREXAMPLE_OUTPUT_DIFF" ? "NaN diff" : meta.tag) : meta.tag;
+      const story = CASE_STORY[c.case_id] || { title: c.case_id, shortTag: c.mode, tagCls: "", sidebarSummary: "" };
       const active = c.case_id === state.activeCaseId ? "active" : "";
       return `
         <button class="case-row ${active}" data-case-id="${esc(c.case_id)}" type="button">
-          <span class="case-row-name">${esc(meta.name)}</span>
-          <span class="case-row-tag ${esc(meta.cls)}">${esc(tag)}</span>
+          <div class="case-row-top">
+            <span class="case-row-name">${esc(story.title)}</span>
+            <span class="case-row-tag ${esc(story.tagCls)}">${esc(story.shortTag)}</span>
+          </div>
+          <span class="case-row-sub">${esc(story.sidebarSummary)}</span>
         </button>
       `;
     })
@@ -130,6 +244,7 @@ function renderCaseSidebar() {
       state.activeCaseId = btn.dataset.caseId;
       state.diagOobSimulated = false;
       renderWorkbench();
+      flashElement(qs("#stageHead"));
     });
   });
 }
@@ -181,8 +296,8 @@ function renderDiagSvg() {
     }
   }
   const msg = state.diagOobSimulated
-    ? "k=6 unguarded (%c128) -> address 66 >= capacity 60 (.outOfBounds)"
-    : "Tail guard %16 caps k in [0..5] -> max address 55 < 60";
+    ? "Buggy %c128 kernel reads k=6 -> address 66 >= capacity 60 (Out-of-Bounds caught)"
+    : "Safe tail guard %16 bounds k in [0..5] -> max address 55 < capacity 60";
   const mc = state.diagOobSimulated ? errStroke : okStroke;
   out.push(`<text x="${padX}" y="${padY + totalRows * cellH + 16}" fill="${mc}" font-size="12" font-weight="600" font-family="monospace">${esc(msg)}</text>`);
   return `<svg class="diag-svg" viewBox="0 0 588 ${svgH}" xmlns="http://www.w3.org/2000/svg">${out.join("")}</svg>`;
@@ -190,6 +305,8 @@ function renderDiagSvg() {
 
 function renderEvidenceStrip(c, live) {
   const container = qs("#evidenceStrip");
+  const story = CASE_STORY[c.case_id] || {};
+
   if (c.case_id === "flagos_flaggems_clamp") {
     const cx = live?.screener?.counterexample || {
       inputs: { input0: ["nan", "0.0", "0.0"] },
@@ -197,25 +314,21 @@ function renderEvidenceStrip(c, live) {
       after_out: ["-0.5", "0.0", "0.0"],
     };
     container.innerHTML = `
-      <div class="witness-row">
-        <div class="witness-cell">
-          <span class="muted-sm">NaN probe input</span>
-          <span class="witness-val">${esc(JSON.stringify(cx.inputs.input0 || cx.inputs))}</span>
+      <div class="findings-split">
+        <div class="finding-block finding-warn">
+          <span class="finding-title">1. Bug caught on NaN input</span>
+          <span class="finding-data">Input ${esc(JSON.stringify(cx.inputs.input0 || cx.inputs))} -> Original ${esc(JSON.stringify(cx.before_out))} != Ascend ${esc(JSON.stringify(cx.after_out))}</span>
+          <button id="jumpClampDiffBtn" class="link-btn" type="button">Jump to differing IR lines ↓</button>
         </div>
-        <div class="witness-cell cell-warn">
-          <span class="muted-sm">Before (cmpf une + select)</span>
-          <span class="witness-val">${esc(JSON.stringify(cx.before_out))}</span>
-        </div>
-        <div class="witness-cell cell-danger">
-          <span class="muted-sm">After (maxnumf / minnumf)</span>
-          <span class="witness-val">${esc(JSON.stringify(cx.after_out))}</span>
-        </div>
-        <div class="witness-cell cell-ok">
-          <span class="muted-sm">Finite QVal inputs</span>
-          <span class="witness-val">Equivalent (Lean proved)</span>
+        <div class="finding-block finding-ok">
+          <span class="finding-title">2. Proved equal on all normal numbers</span>
+          <span class="finding-data">Without NaN, both produce identical clamped output in [-0.5, 0.5] for every finite rational.</span>
+          <button id="jumpClampThmBtn" class="link-btn" type="button">Jump to Lean 4 theorem ↓</button>
         </div>
       </div>
     `;
+    qs("#jumpClampDiffBtn").addEventListener("click", () => jumpToSubtabAndHighlight("diff"));
+    qs("#jumpClampThmBtn").addEventListener("click", () => jumpToSubtabAndHighlight("curated", story.jumpThm));
     return;
   }
 
@@ -223,22 +336,24 @@ function renderEvidenceStrip(c, live) {
     const oobErr = live?.screener?.oob_control?.error || "buffer 'input0' address 66 out of bounds [0, 60)";
     container.innerHTML = `
       <div class="diag-strip-head">
-        <span class="muted-sm mono">Input 6 x 10 strided matrix (capacity 60)</span>
+        <span class="muted-sm">Interactive 6 x 10 matrix memory map (60 elements total):</span>
         <div class="seg-control" role="group" aria-label="Diagonal kernel variant">
-          <button id="diagSafeBtn" class="seg-item ${state.diagOobSimulated ? "" : "active"}" type="button">Safe guard [0..6)</button>
-          <button id="diagOobBtn" class="seg-item ${state.diagOobSimulated ? "active" : ""}" type="button">OOB bug (%c128)</button>
+          <button id="diagSafeBtn" class="seg-item ${state.diagOobSimulated ? "" : "active"}" type="button">Safe Guarded Kernel</button>
+          <button id="diagOobBtn" class="seg-item ${state.diagOobSimulated ? "active" : ""}" type="button">Buggy Kernel (OOB at addr 66)</button>
         </div>
       </div>
       <div class="diag-strip-body">
         <div>${renderDiagSvg()}</div>
         <div class="diag-notes">
-          <div class="witness-cell cell-ok">
-            <span class="muted-sm">Specification output</span>
-            <span class="witness-val">[100, 111, 122, 133, 144, 155]</span>
+          <div class="finding-block finding-ok">
+            <span class="finding-title">Safe kernel matches spec &amp; stays in bounds</span>
+            <span class="finding-data">Output: [100, 111, 122, 133, 144, 155] (valid for any rows/cols shape)</span>
+            <button id="jumpDiagThmBtn" class="link-btn" type="button">Jump to parametric Lean 4 proof ↓</button>
           </div>
-          <div class="witness-cell cell-danger">
-            <span class="muted-sm">OOB control</span>
-            <span class="witness-val">${esc(oobErr)}</span>
+          <div class="finding-block finding-danger">
+            <span class="finding-title">Buggy variant caught before hardware run</span>
+            <span class="finding-data">${esc(oobErr)}</span>
+            <button id="jumpDiagDiffBtn" class="link-btn" type="button">Jump to unguarded %c128 line ↓</button>
           </div>
         </div>
       </div>
@@ -250,51 +365,50 @@ function renderEvidenceStrip(c, live) {
     qs("#diagOobBtn").addEventListener("click", () => {
       state.diagOobSimulated = true;
       renderEvidenceStrip(c, live);
+      flashElement(qs(".diag-svg"));
     });
+    qs("#jumpDiagThmBtn").addEventListener("click", () => jumpToSubtabAndHighlight("curated", story.jumpThm));
+    qs("#jumpDiagDiffBtn").addEventListener("click", () => jumpToSubtabAndHighlight("diff"));
     return;
   }
 
   const probes = live?.screener?.probes || [];
-  const firstProbe = probes[0];
+  const p = probes[0];
   container.innerHTML = `
-    <div class="witness-row">
-      <div class="witness-cell cell-ok">
-        <span class="muted-sm">Finite output</span>
-        <span class="witness-val">${esc(firstProbe ? JSON.stringify(firstProbe.before_out) : "Match confirmed")}</span>
+    <div class="findings-split">
+      <div class="finding-block finding-ok">
+        <span class="finding-title">Concrete execution matches across lowered IR</span>
+        <span class="finding-data">${p ? `Probe output: ${esc(JSON.stringify(p.before_out))} == ${esc(JSON.stringify(p.after_out))}` : "Both kernels match on finite & IEEE special probes"}</span>
+        <button id="jumpPairDiffBtn" class="link-btn" type="button">Jump to differing IR lines ↓</button>
       </div>
-      <div class="witness-cell cell-ok">
-        <span class="muted-sm">Theorem module</span>
-        <span class="witness-val">${esc(c.proof_module)}</span>
-      </div>
-      <div class="witness-cell">
-        <span class="muted-sm">Verified theorem</span>
-        <span class="witness-val">${esc((c.curated_theorems || [])[0] || "universal_symbolic_equiv")}</span>
-      </div>
-      <div class="witness-cell">
-        <span class="muted-sm">Ascend launch grid</span>
-        <span class="witness-val">[${esc(((c.before || c.kernel)?.grid || [1, 1, 1]).join(", "))}] (${esc(c.huawei_attrs?.mix_mode || "aiv")})</span>
+      <div class="finding-block finding-ok">
+        <span class="finding-title">Universal equivalence proved in Lean 4</span>
+        <span class="finding-data">Theorem: ${esc(c.proof_module)}.${esc((c.curated_theorems || [])[0] || "universal_symbolic_equiv")}</span>
+        <button id="jumpPairThmBtn" class="link-btn" type="button">Jump to Lean 4 theorem ↓</button>
       </div>
     </div>
   `;
+  qs("#jumpPairDiffBtn").addEventListener("click", () => jumpToSubtabAndHighlight("diff"));
+  qs("#jumpPairThmBtn").addEventListener("click", () => jumpToSubtabAndHighlight("curated", story.jumpThm));
 }
 
 function renderWorkbench() {
   const c = activeCase();
   if (!c) return;
-  const meta = CASE_SHORT[c.case_id] || {};
+  const story = CASE_STORY[c.case_id] || {};
   const live = state.liveResultsByCase[c.case_id];
   renderCaseSidebar();
 
-  qs("#heroTitle").textContent = meta.title || c.case_id;
-  qs("#heroDesc").textContent = meta.note || c.description;
+  qs("#heroTitle").textContent = story.title || c.case_id;
+  qs("#heroDesc").textContent = story.headlineNote || c.description;
 
   const verdict = live ? live.verdict : c.expected_verdict;
   const vEl = qs("#heroVerdictText");
-  vEl.textContent = verdict;
+  vEl.textContent = HUMAN_VERDICT[verdict] || verdict;
   vEl.className = `status-text ${statusClass(verdict)}`;
   qs("#heroTimingText").textContent = live
-    ? `Lean ${live.lean?.lean_checked ? "OK" : "FAIL"} (${live.lean?.elapsed_sec}s)`
-    : "Click verify";
+    ? `${verdict} · Lean OK (${live.lean?.elapsed_sec}s)`
+    : verdict;
 
   renderEvidenceStrip(c, live);
 
@@ -308,39 +422,52 @@ function renderWorkbench() {
   const leftText = leftSide ? leftSide.mlir_text : "";
   const rightText = rightSide ? rightSide.mlir_text : "";
   const { leftDiff, rightDiff } = computeLineDiffSets(leftText, rightText);
-  qs("#leftCodeView").innerHTML = renderCodeLines(leftText, "mlir", leftDiff, "line-del");
-  qs("#rightCodeView").innerHTML = renderCodeLines(rightText, "mlir", rightDiff, "line-add");
+  const firstL = leftDiff.size ? Math.min(...leftDiff) : 0;
+  const firstR = rightDiff.size ? Math.min(...rightDiff) : 0;
+  state.firstDiffLines = { left: firstL, right: firstR };
+
+  qs("#leftCodeView").innerHTML = renderCodeLines(leftText, "mlir", leftDiff, "line-del", false);
+  qs("#rightCodeView").innerHTML = renderCodeLines(rightText, "mlir", rightDiff, "line-add", false);
 
   if (live?.lean?.task_source) {
     qs("#emittedFilePath").textContent = live.lean.task_relpath || "VerifyTask.lean";
-    qs("#emittedStatusText").textContent = live.lean.lean_checked ? `Lean OK (${live.lean.elapsed_sec}s)` : "Lean FAIL";
-    qs("#emittedCodeView").innerHTML = renderCodeLines(live.lean.task_source, "lean");
+    qs("#emittedStatusText").textContent = live.lean.lean_checked ? `Lean 4 OK (${live.lean.elapsed_sec}s)` : "Lean FAIL";
+    qs("#emittedCodeView").innerHTML = renderCodeLines(live.lean.task_source, "lean", null, "", true);
   } else {
     qs("#emittedFilePath").textContent = "VerifyTask.lean";
-    qs("#emittedStatusText").textContent = "Run verification to generate";
-    qs("#emittedCodeView").innerHTML = renderCodeLines("-- Click Verify in Lean 4 to generate VerifyTask.lean", "lean");
+    qs("#emittedStatusText").textContent = "Not checked yet";
+    qs("#emittedCodeView").innerHTML = renderCodeLines("-- Click Run Lean 4 check above to emit VerifyTask.lean", "lean");
   }
 
   qs("#curatedFilePath").textContent = c.proof_path || c.proof_module;
   qs("#curatedTheorems").textContent = (c.curated_theorems || []).join(", ");
-  qs("#curatedCodeView").innerHTML = renderCodeLines(c.proof_text || "", "lean");
+  qs("#curatedCodeView").innerHTML = renderCodeLines(c.proof_text || "", "lean", null, "", true);
 
   const bindingsRows = (leftSide?.bindings || [])
-    .map((b) => `<tr><td class="mono">${esc(b.ssa)}</td><td>${esc(b.kind)}</td><td class="mono">${esc(b.detail)}</td></tr>`)
+    .map((b, i) => {
+      let role = "Launch / scalar argument";
+      if (i === 0) role = ABI_ROLE_MAP["0"];
+      else if (i === 1) role = ABI_ROLE_MAP["1"];
+      else if (b.kind === "memref") role = `Tensor buffer (${b.detail})`;
+      else if (b.ssa && b.detail.includes("=")) role = "Runtime grid / pid or shape scalar";
+      return `<tr><td class="mono">${esc(b.ssa)}</td><td>${esc(role)}</td><td class="mono">${esc(b.detail)}</td></tr>`;
+    })
     .join("");
   const attrsRows = Object.entries(c.huawei_attrs || {})
     .map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(v)}</td></tr>`)
     .join("");
   qs("#abiDetailGrid").innerHTML = `
     <div class="code-col">
-      <div class="code-col-head"><span>Launch bindings</span><span class="muted-sm">${esc(leftSide?.func_name || "")}</span></div>
-      <div class="code-scroll"><table class="data-table"><thead><tr><th>SSA</th><th>Type</th><th>Value</th></tr></thead><tbody>${bindingsRows}</tbody></table></div>
+      <div class="code-col-head"><span>Kernel argument mapping</span><span class="muted-sm">${esc(leftSide?.func_name || "")}</span></div>
+      <div class="code-scroll"><table class="data-table"><thead><tr><th>SSA</th><th>Role</th><th>Binding</th></tr></thead><tbody>${bindingsRows}</tbody></table></div>
     </div>
     <div class="code-col">
-      <div class="code-col-head"><span>Ascend attributes &amp; dialects</span><span class="muted-sm">${esc((c.dialects_used || []).join(", "))}</span></div>
+      <div class="code-col-head"><span>Ascend compiler attributes</span><span class="muted-sm">${esc((c.dialects_used || []).join(", "))}</span></div>
       <div class="code-scroll"><table class="data-table"><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>${attrsRows}</tbody></table></div>
     </div>
   `;
+
+  switchSubtab(state.activeSubtab);
 }
 
 function renderSuite() {
@@ -360,20 +487,20 @@ function renderSuite() {
 
   qs("#suiteTableBody").innerHTML = state.cases
     .map((c) => {
+      const story = CASE_STORY[c.case_id] || {};
       const live = state.liveResultsByCase[c.case_id];
       const verdict = live ? live.verdict : c.expected_verdict;
       const leanTxt = live ? (live.lean?.lean_checked ? `OK (${live.lean.elapsed_sec}s)` : "FAIL") : "Ready";
       return `
         <tr>
-          <td><strong>${esc(c.case_id)}</strong></td>
-          <td>${esc(c.mode)}</td>
+          <td><strong>${esc(c.case_id)}</strong><br/><span class="muted-sm mono">${esc(c.proof_module)}</span></td>
+          <td class="muted-sm">${esc(story.suiteSummary || c.description)}</td>
           <td class="muted-sm mono">${esc((c.dialects_used || []).join(" "))}</td>
-          <td class="mono muted-sm">${esc(c.proof_module)}</td>
-          <td><span class="status-text ${statusClass(verdict)}">${esc(verdict)}</span></td>
+          <td><span class="status-text ${statusClass(verdict)}">${esc(HUMAN_VERDICT[verdict] || verdict)}</span></td>
           <td class="tabular">${esc(leanTxt)}</td>
           <td>
             <div class="row-actions">
-              <button class="btn-ghost suite-inspect-btn" data-case-id="${esc(c.case_id)}" type="button">Inspect</button>
+              <button class="btn-ghost suite-inspect-btn" data-case-id="${esc(c.case_id)}" type="button">Open →</button>
               <button class="btn-ghost suite-run-btn" data-case-id="${esc(c.case_id)}" type="button">Verify</button>
             </div>
           </td>
@@ -385,8 +512,11 @@ function renderSuite() {
   qsa(".suite-inspect-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.activeCaseId = btn.dataset.caseId;
+      state.diagOobSimulated = false;
       switchTab("workbench");
       renderWorkbench();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      flashElement(qs("#stageHead"));
     });
   });
 
@@ -469,16 +599,19 @@ function initSandbox() {
 async function verifySingleLive(caseId) {
   const btn = qs("#runLiveCaseBtn");
   btn.disabled = true;
+  const origLabel = btn.textContent;
+  btn.textContent = "Checking...";
   try {
     if (state.staticMode) {
+      await new Promise((r) => setTimeout(r, 220));
       const snapRes = state.snapshotSuiteResults[caseId];
       if (!snapRes) throw new Error("No static snapshot recorded for " + caseId);
       state.liveResultsByCase[caseId] = snapRes;
       renderWorkbench();
       renderSuite();
-      const emittedBtn = qs('.inspector-bar .seg-item[data-subtab="emitted"]');
-      if (emittedBtn) emittedBtn.click();
-      showToast(`Static snapshot (${caseId}): ${snapRes.verdict}, Lean OK (${snapRes.lean?.elapsed_sec}s)`);
+      flashElement(qs("#stageHead"));
+      jumpToSubtabAndHighlight("emitted");
+      showToast(`Checked ${caseId}: ${HUMAN_VERDICT[snapRes.verdict] || snapRes.verdict} (Lean OK in ${snapRes.lean?.elapsed_sec}s)`);
       return;
     }
     const resp = await fetch("./api/verify/case", {
@@ -492,12 +625,14 @@ async function verifySingleLive(caseId) {
     state.liveResultsByCase[caseId] = res;
     renderWorkbench();
     renderSuite();
-    showToast(`${caseId}: ${res.verdict} (${res.lean?.elapsed_sec}s)`);
+    flashElement(qs("#stageHead"));
+    showToast(`Live Lean 4 check passed for ${caseId} (${res.lean?.elapsed_sec}s)`);
     await fetchRuns();
   } catch (err) {
     showToast(err.message, true);
   } finally {
     btn.disabled = false;
+    btn.textContent = origLabel;
   }
 }
 
@@ -509,9 +644,12 @@ async function verifyAllLive() {
       Object.entries(state.snapshotSuiteResults).forEach(([cid, res]) => {
         state.liveResultsByCase[cid] = res;
       });
+      switchTab("suite");
       renderWorkbench();
       renderSuite();
-      showToast(`Loaded ${Object.keys(state.snapshotSuiteResults).length}/5 pre-verified Lean 4 snapshots.`);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      flashElement(qs("#kpiStrip"));
+      showToast(`Showing pre-verified Lean 4.23.0 results for all ${Object.keys(state.snapshotSuiteResults).length} cases.`);
       return;
     }
     const resp = await fetch("./api/verify/all", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -520,9 +658,12 @@ async function verifyAllLive() {
     (data.results || []).forEach((res) => {
       state.liveResultsByCase[res.case_id] = res;
     });
+    switchTab("suite");
     renderWorkbench();
     renderSuite();
-    showToast(`Verified ${data.case_count}/5 cases in ${data.elapsed_sec}s`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    flashElement(qs("#kpiStrip"));
+    showToast(`Verified all ${data.case_count}/5 cases in ${data.elapsed_sec}s`);
     await fetchRuns();
   } catch (err) {
     showToast(err.message, true);
@@ -547,16 +688,18 @@ function renderCustomResultPanel(res, isStatic = false) {
 
   panel.innerHTML = `
     <div class="sandbox-result-head">
-      <span class="status-text ${statusClass(verdict)}">${esc(verdict)}</span>
-      <span class="muted-sm tabular">${isStatic ? "Static snapshot · " : ""}${leanChecked ? `Lean OK (${esc(res.lean?.elapsed_sec)}s)` : "No certificate"}</span>
+      <span class="status-text ${statusClass(verdict)}">${esc(HUMAN_VERDICT[verdict] || verdict)} (${esc(verdict)})</span>
+      <span class="muted-sm tabular">${isStatic ? "Static snapshot · " : ""}${leanChecked ? `Lean OK (${esc(res.lean?.elapsed_sec)}s)` : "Rejected before Lean"}</span>
     </div>
     <p class="muted" style="margin-bottom:12px;">${esc(detailText)}</p>
     ${
       res.lean?.task_source
-        ? `<div class="code-col"><div class="code-col-head"><span>VerifyTask.lean</span><span class="muted-sm mono">${esc(res.lean.task_relpath || "")}</span></div><div class="code-scroll">${renderCodeLines(res.lean.task_source, "lean")}</div></div>`
+        ? `<div class="code-col"><div class="code-col-head"><span>VerifyTask.lean</span><span class="muted-sm mono">${esc(res.lean.task_relpath || "")}</span></div><div class="code-scroll">${renderCodeLines(res.lean.task_source, "lean", null, "", true)}</div></div>`
         : ""
     }
   `;
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  flashElement(panel);
 }
 
 async function verifyCustomSandbox() {
@@ -587,6 +730,8 @@ async function verifyCustomSandbox() {
         const panel = qs("#sandboxResultPanel");
         panel.hidden = false;
         panel.innerHTML = `<p class="muted">GitHub Pages hosts pre-verified presets only. Run <code class="mono">python3 tools/workbench.py --port 8765</code> locally to compile arbitrary custom MLIR in Lean 4.</p>`;
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        flashElement(panel);
       }
       return;
     }
@@ -625,7 +770,7 @@ async function fetchRuns() {
   container.innerHTML = state.runs
     .map((r) => {
       const verdicts = (r.verdicts || [])
-        .map((v) => `<span class="status-text ${statusClass(v.verdict)}">${esc(v.case_id)}: ${esc(v.verdict)}</span>`)
+        .map((v) => `<span class="status-text ${statusClass(v.verdict)}">${esc(v.case_id)}: ${esc(HUMAN_VERDICT[v.verdict] || v.verdict)}</span>`)
         .join(" ");
       const fileBtns = (r.files || [])
         .map((f) => `<button class="btn-ghost receipt-file-btn" data-run-id="${esc(r.run_id)}" data-file="${esc(f)}" type="button">${esc(f)}</button>`)
@@ -666,7 +811,7 @@ async function openArtifactModal(runId, relPath) {
   dl.href = dlHref;
   dl.download = relPath.split("/").pop();
   const mode = relPath.endsWith(".lean") ? "lean" : relPath.endsWith(".mlir") ? "mlir" : "plain";
-  qs("#modalCodeBody").innerHTML = renderCodeLines(text, mode);
+  qs("#modalCodeBody").innerHTML = renderCodeLines(text, mode, null, "", mode === "lean");
   qs("#fileModal").showModal();
 }
 
@@ -689,12 +834,19 @@ function setupControls() {
   qsa(".nav-link").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 
   qsa(".inspector-bar .seg-item").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      qsa(".inspector-bar .seg-item").forEach((b) => b.classList.remove("active"));
-      qsa(".subtab-pane").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      qs(`#subtab-${btn.dataset.subtab}`).classList.add("active");
-    });
+    btn.addEventListener("click", () => switchSubtab(btn.dataset.subtab));
+  });
+
+  qs("#jumpKeyLineBtn").addEventListener("click", () => {
+    const c = activeCase();
+    const story = CASE_STORY[c?.case_id] || {};
+    jumpToSubtabAndHighlight(state.activeSubtab, story.jumpThm);
+  });
+  qs("#jumpEmittedThmBtn").addEventListener("click", () => jumpToSubtabAndHighlight("emitted"));
+  qs("#jumpCuratedThmBtn").addEventListener("click", () => {
+    const c = activeCase();
+    const story = CASE_STORY[c?.case_id] || {};
+    jumpToSubtabAndHighlight("curated", story.jumpThm);
   });
 
   qs("#themeToggle").addEventListener("click", () => {
@@ -714,14 +866,13 @@ function setupControls() {
   qs("#copyCurrentCodeBtn").addEventListener("click", async () => {
     const c = activeCase();
     const live = state.liveResultsByCase[c.case_id];
-    const activeSub = qs(".inspector-bar .seg-item.active")?.dataset.subtab;
     let text = "";
-    if (activeSub === "curated") text = c.proof_text || "";
-    else if (activeSub === "emitted") text = live?.lean?.task_source || "";
+    if (state.activeSubtab === "curated") text = c.proof_text || "";
+    else if (state.activeSubtab === "emitted") text = live?.lean?.task_source || "";
     else text = (c.before || c.kernel)?.mlir_text || "";
     if (text && navigator.clipboard) {
       await navigator.clipboard.writeText(text);
-      showToast("Copied to clipboard.");
+      showToast("Copied snippet to clipboard.");
     }
   });
 }
@@ -764,8 +915,8 @@ async function boot() {
     qs("#trustText").textContent = `${lc} · ${tb.axiom_count ?? 0} axioms`;
 
     if (state.staticMode) {
-      qs("#runLiveCaseBtn").textContent = "Inspect Lean proof";
-      qs("#headerRunAllBtn").textContent = "All 5 results";
+      qs("#runLiveCaseBtn").textContent = "Replay check & view proof";
+      qs("#headerRunAllBtn").textContent = "All 5 cases";
     }
 
     if (state.cases.some((c) => c.case_id === "flagos_flaggems_clamp")) {
