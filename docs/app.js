@@ -6,9 +6,7 @@ const CASE_STORY = {
     title: "FlagGems Clamp",
     shortTag: "NaN bug",
     tagCls: "tag-warn",
-    sidebarSummary: "NaN drops to -0.5",
-    headlineNote: "Normal numbers match, but Ascend lowering silently drops NaN to -0.5.",
-    suiteSummary: "Catches NaN output bug (NaN vs -0.5) and proves equivalence for all finite numbers",
+    suiteSummary: "NaN vs finite",
     jumpThm: "finite_inputs_equivalent",
     leftRegex: /(arith\.cmpf|arith\.ori|arith\.select)/,
     rightRegex: /(arith\.maxnumf|arith\.minnumf)/,
@@ -16,11 +14,9 @@ const CASE_STORY = {
   flagos_ascend_diag: {
     sideTitle: "diag",
     title: "Ascend 2D Diagonal",
-    shortTag: "OOB caught",
+    shortTag: "OOB",
     tagCls: "tag-ok",
-    sidebarSummary: "6x10 strided bounds",
-    headlineNote: "Proves 2D diagonal reads match diagSpec safely, and catches unguarded %c128 OOB reads.",
-    suiteSummary: "Proves arbitrary-size matrix safety + spec match; catches %c128 address 66 OOB",
+    suiteSummary: "2D strided bounds",
     jumpThm: "parametric_diag_read_in_bounds",
     leftRegex: /(memref\.subview|tensor\.extract_slice)/,
     rightRegex: /%c128/,
@@ -30,9 +26,7 @@ const CASE_STORY = {
     title: "FlagGems Add",
     shortTag: "Proved",
     tagCls: "tag-ok",
-    sidebarSummary: "x + y == x + y * 1",
-    headlineNote: "Proves both normal and special IEEE outputs match after alpha=1 lowering.",
-    suiteSummary: "Proves x + y equals x + y * sitofp(1) across all inputs and bounds",
+    suiteSummary: "x + y == x + y * 1",
     jumpThm: "universal_symbolic_equiv",
     leftRegex: /arith\.addf/,
     rightRegex: /(arith\.sitofp|arith\.mulf|arith\.addf)/,
@@ -42,9 +36,7 @@ const CASE_STORY = {
     title: "FlagGems Abs",
     shortTag: "Proved",
     tagCls: "tag-ok",
-    sidebarSummary: "|x| lowering equiv",
-    headlineNote: "Proves elementwise math.absf equivalence and MemRef slice safety.",
-    suiteSummary: "Proves math.absf equivalence and MemRef slice bounds",
+    suiteSummary: "|x| lowering",
     jumpThm: "universal_symbolic_equiv",
     leftRegex: /math\.absf/,
     rightRegex: /math\.absf/,
@@ -54,9 +46,7 @@ const CASE_STORY = {
     title: "FlagGems Sub",
     shortTag: "Proved",
     tagCls: "tag-ok",
-    sidebarSummary: "x - y == x - y * 1",
-    headlineNote: "Proves elementwise subtraction matches after Ascend alpha=1 lowering.",
-    suiteSummary: "Proves x - y equals x - y * sitofp(1) across all inputs and bounds",
+    suiteSummary: "x - y == x - y * 1",
     jumpThm: "universal_symbolic_equiv",
     leftRegex: /arith\.subf/,
     rightRegex: /(arith\.sitofp|arith\.mulf|arith\.subf)/,
@@ -64,11 +54,11 @@ const CASE_STORY = {
 };
 
 const HUMAN_VERDICT = {
-  SAFE_AND_EQUIVALENT: "Mathematically Equivalent",
-  SAFE_AND_SPEC_EQUIVALENT: "Memory Safe & Spec Matched",
-  COUNTEREXAMPLE_OUTPUT_DIFF: "Output Mismatch Found",
-  BOUNDS_VIOLATION: "Out-of-Bounds Caught",
-  PARSE_ERROR: "Unsupported Op Rejected",
+  SAFE_AND_EQUIVALENT: "Equivalent",
+  SAFE_AND_SPEC_EQUIVALENT: "Bounds Safe",
+  COUNTEREXAMPLE_OUTPUT_DIFF: "Output Mismatch",
+  BOUNDS_VIOLATION: "OOB Caught",
+  PARSE_ERROR: "Unsupported Op",
 };
 
 const ABI_ROLE_MAP = {
@@ -201,10 +191,10 @@ function switchSubtab(subtab) {
   if (jumpBtn) {
     if (subtab === "diff") {
       jumpBtn.hidden = false;
-      jumpBtn.textContent = "Jump to key lines";
+      jumpBtn.textContent = "Key lines";
     } else if (subtab === "emitted" || subtab === "curated") {
       jumpBtn.hidden = false;
-      jumpBtn.textContent = "Jump to theorems";
+      jumpBtn.textContent = "Theorem ↓";
     } else {
       jumpBtn.hidden = true;
     }
@@ -244,15 +234,12 @@ function renderCaseSidebar() {
   });
   qs("#caseList").innerHTML = ordered
     .map((c) => {
-      const story = CASE_STORY[c.case_id] || { sideTitle: c.case_id, shortTag: c.mode, tagCls: "", sidebarSummary: "" };
+      const story = CASE_STORY[c.case_id] || { sideTitle: c.case_id, shortTag: c.mode, tagCls: "" };
       const active = c.case_id === state.activeCaseId ? "active" : "";
       return `
         <button class="case-row ${active}" data-case-id="${esc(c.case_id)}" type="button">
-          <div class="case-row-top">
-            <span class="case-row-name">${esc(story.sideTitle)}</span>
-            <span class="case-row-tag ${esc(story.tagCls)}">${esc(story.shortTag)}</span>
-          </div>
-          <span class="case-row-sub">${esc(story.sidebarSummary)}</span>
+          <span class="case-row-name">${esc(story.sideTitle)}</span>
+          <span class="case-row-tag ${esc(story.tagCls)}">${esc(story.shortTag)}</span>
         </button>
       `;
     })
@@ -266,6 +253,51 @@ function renderCaseSidebar() {
       flashElement(qs("#stageHead"));
     });
   });
+}
+
+function formatVecText(arr) {
+  const items = (arr || []).map((v) => (String(v).toLowerCase() === "nan" ? "NaN" : String(v)));
+  return `[${items.join(", ")}]`;
+}
+
+function renderClampSvg(inVec, beforeOut, afterOut) {
+  const isDark = document.documentElement.dataset.theme === "dark";
+  const boxFill = isDark ? "#0f1217" : "#f5f5f2";
+  const boxStroke = isDark ? "#2c3342" : "#d8d8cf";
+  const textInk = isDark ? "#f3f4f6" : "#111315";
+  const textMuted = isDark ? "#9ca3af" : "#555b65";
+  const lineStroke = isDark ? "#4b5563" : "#b8b8ae";
+  const warnFill = isDark ? "rgba(251, 191, 36, 0.14)" : "#fef6e7";
+  const warnStroke = isDark ? "#fbbf24" : "#b45309";
+  const errFill = isDark ? "rgba(248, 113, 113, 0.14)" : "#fef1f1";
+  const errStroke = isDark ? "#f87171" : "#dc2626";
+
+  const inLabel = formatVecText(inVec);
+  const beforeLabel = formatVecText(beforeOut);
+  const afterLabel = formatVecText(afterOut);
+
+  return `
+    <svg class="clamp-svg" viewBox="0 0 600 108" xmlns="http://www.w3.org/2000/svg" aria-label="Clamp NaN branch comparison">
+      <rect x="2" y="27" width="166" height="54" rx="6" fill="${boxFill}" stroke="${boxStroke}" stroke-width="1.2" />
+      <text x="14" y="46" fill="${textMuted}" font-size="13" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">Input</text>
+      <text x="14" y="68" fill="${textInk}" font-size="13" font-weight="600" font-family="JetBrains Mono, monospace">${esc(inLabel)}</text>
+
+      <path d="M168 54 H194 V26 H220" fill="none" stroke="${lineStroke}" stroke-width="1.5" />
+      <path d="M214 21 L222 26 L214 31" fill="none" stroke="${lineStroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M168 54 H194 V82 H220" fill="none" stroke="${lineStroke}" stroke-width="1.5" />
+      <path d="M214 77 L222 82 L214 87" fill="none" stroke="${lineStroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+      <rect x="224" y="4" width="374" height="44" rx="6" fill="${warnFill}" stroke="${warnStroke}" stroke-width="1.2" />
+      <text x="236" y="31" fill="${warnStroke}" font-size="13" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">Original</text>
+      <text x="304" y="31" fill="${textMuted}" font-size="13" font-family="JetBrains Mono, monospace">cmpf une</text>
+      <text x="586" y="31" text-anchor="end" fill="${warnStroke}" font-size="13" font-weight="600" font-family="JetBrains Mono, monospace">&#8594; ${esc(beforeLabel)}</text>
+
+      <rect x="224" y="60" width="374" height="44" rx="6" fill="${errFill}" stroke="${errStroke}" stroke-width="1.2" />
+      <text x="236" y="87" fill="${errStroke}" font-size="13" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">Ascend</text>
+      <text x="304" y="87" fill="${textMuted}" font-size="13" font-family="JetBrains Mono, monospace">maxnumf</text>
+      <text x="586" y="87" text-anchor="end" fill="${errStroke}" font-size="13" font-weight="600" font-family="JetBrains Mono, monospace">&#8594; ${esc(afterLabel)}</text>
+    </svg>
+  `;
 }
 
 function renderDiagSvg() {
@@ -287,7 +319,7 @@ function renderDiagSvg() {
 
   const out = [];
   for (let r = 0; r < totalRows; r++) {
-    out.push(`<text x="6" y="${padY + r * cellH + 18}" fill="${baseText}" font-size="12" font-family="monospace">r${r}</text>`);
+    out.push(`<text x="6" y="${padY + r * cellH + 18}" fill="${baseText}" font-size="13" font-family="monospace">r${r}</text>`);
     for (let c = 0; c < cols; c++) {
       const addr = r * cols + c;
       const x = padX + c * cellW;
@@ -311,14 +343,14 @@ function renderDiagSvg() {
         tc = errStroke;
       }
       out.push(`<rect x="${x}" y="${y}" width="${cellW - 4}" height="${cellH - 4}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${isSafe || isOobHit ? 1.6 : 1}" />`);
-      out.push(`<text x="${x + (cellW - 4) / 2}" y="${y + 17}" text-anchor="middle" fill="${tc}" font-size="12" font-family="monospace">${addr}</text>`);
+      out.push(`<text x="${x + (cellW - 4) / 2}" y="${y + 17}" text-anchor="middle" fill="${tc}" font-size="13" font-family="monospace">${addr}</text>`);
     }
   }
   const msg = state.diagOobSimulated
-    ? "Buggy %c128 kernel reads k=6 -> address 66 >= capacity 60 (OOB caught)"
-    : "Tail guard %16 bounds k in [0..5] -> max address 55 < capacity 60";
+    ? "addr 66 >= 60 · out of bounds"
+    : "max addr 55 < 60";
   const mc = state.diagOobSimulated ? errStroke : okStroke;
-  out.push(`<text x="${padX}" y="${padY + totalRows * cellH + 16}" fill="${mc}" font-size="12" font-weight="600" font-family="monospace">${esc(msg)}</text>`);
+  out.push(`<text x="${padX}" y="${padY + totalRows * cellH + 18}" fill="${mc}" font-size="13" font-weight="600" font-family="monospace">${esc(msg)}</text>`);
   return `<svg class="diag-svg" viewBox="0 0 588 ${svgH}" xmlns="http://www.w3.org/2000/svg">${out.join("")}</svg>`;
 }
 
@@ -334,36 +366,24 @@ function renderEvidenceStrip(c, live) {
     };
     const inVec = cx.inputs.input0 || [];
     container.innerHTML = `
-      <div class="findings-split">
+      <div class="clamp-strip-body">
         <div class="finding-card finding-warn">
           <div class="finding-head">
-            <span class="finding-title">1. Bug caught on NaN input</span>
-            <button id="jumpClampDiffBtn" class="link-btn" type="button">Inspect bug lines ↓</button>
+            <span class="finding-title">NaN Counterexample</span>
+            <button id="jumpClampDiffBtn" class="link-btn" type="button">Inspect IR ↓</button>
           </div>
-          <div class="trace-grid">
-            <div class="trace-row">
-              <span class="trace-step"><span class="muted-sm">Input</span> ${formatVecHtml(inVec, new Set([0]), "val-warn")}</span>
-            </div>
-            <div class="trace-row">
-              <span class="trace-step"><span class="muted-sm">Original</span> ${formatVecHtml(cx.before_out, new Set([0]), "val-warn")}</span>
-              <span class="muted-sm">!=</span>
-              <span class="trace-step"><span class="muted-sm">Ascend</span> ${formatVecHtml(cx.after_out, new Set([0]), "val-danger")}</span>
-            </div>
-          </div>
-          <span class="muted-sm">Original cmpf une keeps NaN; Ascend maxnumf converts NaN to -0.5.</span>
+          ${renderClampSvg(inVec, cx.before_out, cx.after_out)}
         </div>
 
         <div class="finding-card finding-ok">
           <div class="finding-head">
-            <span class="finding-title">2. Proved equal on normal numbers</span>
-            <button id="jumpClampThmBtn" class="link-btn" type="button">View Lean 4 theorem ↓</button>
+            <span class="finding-title">Finite Inputs</span>
+            <button id="jumpClampThmBtn" class="link-btn" type="button">Theorem ↓</button>
           </div>
-          <div class="trace-row">
-            <span class="trace-step"><span class="muted-sm">Finite inputs</span> <span class="trace-vec">∀ q0 q1 q2 : QVal</span></span>
-            <span class="muted-sm">→</span>
-            <span class="val-ok">100% Identical Output</span>
+          <div class="proof-tile-body">
+            <span class="proof-eq mono">∀ x ∈ [-0.5, 0.5]</span>
+            <span class="val-ok">Original(x) = Ascend(x)</span>
           </div>
-          <span class="muted-sm">Without NaN, both kernels match on every finite number inside [-0.5, 0.5].</span>
         </div>
       </div>
     `;
@@ -373,13 +393,12 @@ function renderEvidenceStrip(c, live) {
   }
 
   if (c.case_id === "flagos_ascend_diag") {
-    const oobErr = live?.screener?.oob_control?.error || "buffer 'input0' address 66 out of bounds [0, 60)";
     container.innerHTML = `
       <div class="diag-strip-head">
-        <span class="muted-sm">Interactive 6 x 10 strided matrix (60 elements total)</span>
+        <span class="muted-sm">6 × 10 Matrix</span>
         <div class="seg-control" role="group" aria-label="Diagonal kernel variant">
-          <button id="diagSafeBtn" class="seg-item ${state.diagOobSimulated ? "" : "active"}" type="button">Safe Guarded Kernel</button>
-          <button id="diagOobBtn" class="seg-item ${state.diagOobSimulated ? "active" : ""}" type="button">Buggy Kernel (OOB at addr 66)</button>
+          <button id="diagSafeBtn" class="seg-item ${state.diagOobSimulated ? "" : "active"}" type="button">Safe</button>
+          <button id="diagOobBtn" class="seg-item ${state.diagOobSimulated ? "active" : ""}" type="button">OOB</button>
         </div>
       </div>
       <div class="diag-strip-body">
@@ -387,20 +406,19 @@ function renderEvidenceStrip(c, live) {
         <div class="diag-notes">
           <div class="finding-card finding-ok">
             <div class="finding-head">
-              <span class="finding-title">Safe kernel matches spec</span>
-              <button id="jumpDiagThmBtn" class="link-btn" type="button">View bounds proof ↓</button>
+              <span class="finding-title">Diagonal Output</span>
+              <button id="jumpDiagThmBtn" class="link-btn" type="button">Proof ↓</button>
             </div>
             <div class="trace-row">
-              <span class="muted-sm">Output</span> ${formatVecHtml([100, 111, 122, 133, 144, 155], new Set(), "")}
+              ${formatVecHtml([100, 111, 122, 133, 144, 155], new Set(), "")}
             </div>
-            <span class="muted-sm">Proved in bounds for all valid 2D shapes in Lean 4.</span>
           </div>
           <div class="finding-card finding-danger">
             <div class="finding-head">
-              <span class="finding-title">Buggy %c128 kernel caught</span>
-              <button id="jumpDiagDiffBtn" class="link-btn" type="button">Inspect %c128 line ↓</button>
+              <span class="finding-title">OOB Read</span>
+              <button id="jumpDiagDiffBtn" class="link-btn" type="button">IR ↓</button>
             </div>
-            <div class="trace-row"><span class="val-danger mono">${esc(oobErr)}</span></div>
+            <div class="trace-row"><span class="val-danger mono">addr 66 ∉ [0, 60)</span></div>
           </div>
         </div>
       </div>
@@ -425,26 +443,23 @@ function renderEvidenceStrip(c, live) {
     <div class="findings-split">
       <div class="finding-card finding-ok">
         <div class="finding-head">
-          <span class="finding-title">1. Execution probes match identically</span>
-          <button id="jumpPairDiffBtn" class="link-btn" type="button">Inspect key IR lines ↓</button>
+          <span class="finding-title">Probe Output</span>
+          <button id="jumpPairDiffBtn" class="link-btn" type="button">Inspect IR ↓</button>
         </div>
         <div class="trace-row">
-          <span class="muted-sm">Output</span>
           ${p ? formatVecHtml(p.before_out, new Set(), "") : `<span class="trace-vec">Matched</span>`}
           <span class="muted-sm">==</span>
           ${p ? formatVecHtml(p.after_out, new Set(), "") : `<span class="trace-vec">Matched</span>`}
         </div>
-        <span class="muted-sm">Passes finite rational and IEEE-754 special-value probes with bounds checked.</span>
       </div>
       <div class="finding-card finding-ok">
         <div class="finding-head">
-          <span class="finding-title">2. Universal equivalence proved</span>
-          <button id="jumpPairThmBtn" class="link-btn" type="button">View Lean 4 theorem ↓</button>
+          <span class="finding-title">Lean 4 Proof</span>
+          <button id="jumpPairThmBtn" class="link-btn" type="button">Theorem ↓</button>
         </div>
         <div class="trace-row">
-          <span class="trace-vec">${esc(c.proof_module)}.${esc((c.curated_theorems || [])[0] || "universal_symbolic_equiv")}</span>
+          <span class="trace-vec">${esc((c.curated_theorems || [])[0] || "universal_symbolic_equiv")}</span>
         </div>
-        <span class="muted-sm">Constructive proof in pure Lean 4.23.0 with zero axioms.</span>
       </div>
     </div>
   `;
@@ -460,24 +475,21 @@ function renderWorkbench() {
   renderCaseSidebar();
 
   qs("#heroTitle").textContent = story.title || c.case_id;
-  qs("#heroDesc").textContent = story.headlineNote || c.description;
 
   const verdict = live ? live.verdict : c.expected_verdict;
   const vEl = qs("#heroVerdictText");
   vEl.textContent = HUMAN_VERDICT[verdict] || verdict;
   vEl.className = `status-text ${statusClass(verdict)}`;
-  qs("#heroTimingText").textContent = live
-    ? `${verdict} · Lean OK (${live.lean?.elapsed_sec}s)`
-    : verdict;
+  qs("#heroTimingText").textContent = live?.lean?.elapsed_sec != null ? `${live.lean.elapsed_sec}s` : "";
 
   renderEvidenceStrip(c, live);
 
   const leftSide = c.before || c.kernel;
   const rightSide = c.after || c.oob_control;
-  qs("#leftPaneTitle").textContent = c.mode === "pair" ? "Original" : "Safe Kernel";
-  qs("#leftPaneMeta").textContent = leftSide ? `${leftSide.func_name} (${leftSide.op_count} ops)` : "";
-  qs("#rightPaneTitle").textContent = c.mode === "pair" ? "Ascend Lowered" : "Buggy OOB Control";
-  qs("#rightPaneMeta").textContent = rightSide ? `${rightSide.func_name} (${rightSide.op_count} ops)` : "";
+  qs("#leftPaneTitle").textContent = c.mode === "pair" ? "Original" : "Safe";
+  qs("#leftPaneMeta").textContent = leftSide ? leftSide.func_name : "";
+  qs("#rightPaneTitle").textContent = c.mode === "pair" ? "Ascend" : "OOB Control";
+  qs("#rightPaneMeta").textContent = rightSide ? rightSide.func_name : "";
 
   const leftText = leftSide ? leftSide.mlir_text : "";
   const rightText = rightSide ? rightSide.mlir_text : "";
@@ -497,16 +509,17 @@ function renderWorkbench() {
 
   if (live?.lean?.task_source) {
     qs("#emittedFilePath").textContent = live.lean.task_relpath || "VerifyTask.lean";
-    qs("#emittedStatusText").textContent = live.lean.lean_checked ? `Lean 4 OK (${live.lean.elapsed_sec}s)` : "Lean FAIL";
+    qs("#emittedStatusText").textContent = live.lean.lean_checked ? `${live.lean.elapsed_sec}s` : "FAIL";
     qs("#emittedCodeView").innerHTML = renderCodeLines(live.lean.task_source, "lean", null, "", true);
   } else {
     qs("#emittedFilePath").textContent = "VerifyTask.lean";
-    qs("#emittedStatusText").textContent = "Not checked yet";
-    qs("#emittedCodeView").innerHTML = renderCodeLines("-- Click Run Lean 4 check above to emit VerifyTask.lean", "lean");
+    qs("#emittedStatusText").textContent = "";
+    qs("#emittedCodeView").innerHTML = renderCodeLines("-- Click Verify above to emit VerifyTask.lean", "lean");
   }
 
   qs("#curatedFilePath").textContent = c.proof_path || c.proof_module;
-  qs("#curatedTheorems").textContent = (c.curated_theorems || []).join(", ");
+  const curatedThmsEl = qs("#curatedTheorems");
+  if (curatedThmsEl) curatedThmsEl.textContent = (c.curated_theorems || []).join(", ");
   qs("#curatedCodeView").innerHTML = renderCodeLines(c.proof_text || "", "lean", null, "", true);
 
   const bindingsRows = (leftSide?.bindings || [])
@@ -514,7 +527,7 @@ function renderWorkbench() {
       let role = "Launch / scalar argument";
       if (i === 0) role = ABI_ROLE_MAP["0"];
       else if (i === 1) role = ABI_ROLE_MAP["1"];
-      else if (b.kind === "memref") role = `Tensor buffer (${b.detail})`;
+      else if (b.kind === "memref") role = "Tensor buffer";
       else if (b.ssa && b.detail.includes("=")) role = "Runtime grid / pid or shape scalar";
       return `<tr><td class="mono">${esc(b.ssa)}</td><td>${esc(role)}</td><td class="mono">${esc(b.detail)}</td></tr>`;
     })
@@ -524,11 +537,11 @@ function renderWorkbench() {
     .join("");
   qs("#abiDetailGrid").innerHTML = `
     <div class="code-col">
-      <div class="code-col-head"><span class="pane-title">Kernel argument mapping</span><span class="pane-meta">${esc(leftSide?.func_name || "")}</span></div>
+      <div class="code-col-head"><span class="pane-title">Kernel arguments</span><span class="pane-meta">${esc(leftSide?.func_name || "")}</span></div>
       <div class="code-scroll"><table class="data-table"><thead><tr><th>SSA</th><th>Role</th><th>Binding</th></tr></thead><tbody>${bindingsRows}</tbody></table></div>
     </div>
     <div class="code-col">
-      <div class="code-col-head"><span class="pane-title">Ascend compiler attributes</span><span class="pane-meta">${esc((c.dialects_used || []).join(", "))}</span></div>
+      <div class="code-col-head"><span class="pane-title">Compiler attributes</span><span class="pane-meta">${esc((c.dialects_used || []).join(", "))}</span></div>
       <div class="code-scroll"><table class="data-table"><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>${attrsRows}</tbody></table></div>
     </div>
   `;
@@ -546,8 +559,8 @@ function renderSuite() {
 
   qs("#kpiStrip").innerHTML = `
     <div class="kpi-cell"><span class="muted-sm">Cases</span><div class="kpi-num tabular">${state.cases.length}</div></div>
-    <div class="kpi-cell"><span class="muted-sm">Lean 4 verified</span><div class="kpi-num tabular">${checkedCount} / ${state.cases.length}</div></div>
-    <div class="kpi-cell"><span class="muted-sm">Avg kernel time</span><div class="kpi-num tabular">${esc(avgLean)}</div></div>
+    <div class="kpi-cell"><span class="muted-sm">Lean Verified</span><div class="kpi-num tabular">${checkedCount} / ${state.cases.length}</div></div>
+    <div class="kpi-cell"><span class="muted-sm">Avg Time</span><div class="kpi-num tabular">${esc(avgLean)}</div></div>
     <div class="kpi-cell"><span class="muted-sm">Sorry / Axioms</span><div class="kpi-num tabular">${tb.sorry_count ?? 0} / ${tb.axiom_count ?? 0}</div></div>
   `;
 
@@ -556,11 +569,11 @@ function renderSuite() {
       const story = CASE_STORY[c.case_id] || {};
       const live = state.liveResultsByCase[c.case_id];
       const verdict = live ? live.verdict : c.expected_verdict;
-      const leanTxt = live ? (live.lean?.lean_checked ? `OK (${live.lean.elapsed_sec}s)` : "FAIL") : "Ready";
+      const leanTxt = live ? (live.lean?.lean_checked ? `${live.lean.elapsed_sec}s` : "FAIL") : "Ready";
       return `
         <tr>
-          <td><strong>${esc(c.case_id)}</strong><br/><span class="muted-sm mono">${esc(c.proof_module)}</span></td>
-          <td class="muted-sm">${esc(story.suiteSummary || c.description)}</td>
+          <td><strong>${esc(story.sideTitle || c.case_id)}</strong></td>
+          <td class="muted-sm mono">${esc(story.suiteSummary || c.description)}</td>
           <td class="muted-sm mono">${esc((c.dialects_used || []).join(" "))}</td>
           <td><span class="status-text ${statusClass(verdict)}">${esc(HUMAN_VERDICT[verdict] || verdict)}</span></td>
           <td class="tabular">${esc(leanTxt)}</td>
@@ -677,7 +690,7 @@ async function verifySingleLive(caseId) {
       renderSuite();
       flashElement(qs("#stageHead"));
       jumpToSubtabAndHighlight("emitted");
-      showToast(`Checked ${caseId}: ${HUMAN_VERDICT[snapRes.verdict] || snapRes.verdict} (Lean OK in ${snapRes.lean?.elapsed_sec}s)`);
+      showToast(`${caseId} · ${HUMAN_VERDICT[snapRes.verdict] || snapRes.verdict} · ${snapRes.lean?.elapsed_sec}s`);
       return;
     }
     const resp = await fetch("./api/verify/case", {
@@ -692,7 +705,7 @@ async function verifySingleLive(caseId) {
     renderWorkbench();
     renderSuite();
     flashElement(qs("#stageHead"));
-    showToast(`Live Lean 4 check passed for ${caseId} (${res.lean?.elapsed_sec}s)`);
+    showToast(`${caseId} · ${res.lean?.elapsed_sec}s`);
     await fetchRuns();
   } catch (err) {
     showToast(err.message, true);
@@ -715,7 +728,7 @@ async function verifyAllLive() {
       renderSuite();
       window.scrollTo({ top: 0, behavior: "smooth" });
       flashElement(qs("#kpiStrip"));
-      showToast(`Showing pre-verified Lean 4.23.0 results for all ${Object.keys(state.snapshotSuiteResults).length} cases.`);
+      showToast(`Verified ${Object.keys(state.snapshotSuiteResults).length} cases · Lean 4.23`);
       return;
     }
     const resp = await fetch("./api/verify/all", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -749,13 +762,13 @@ function renderCustomResultPanel(res, isStatic = false) {
     res.screener?.before_error ||
     res.screener?.after_error ||
     (res.screener?.counterexample
-      ? `Counterexample (${res.screener.counterexample.probe}): before=${JSON.stringify(res.screener.counterexample.before_out)} vs after=${JSON.stringify(res.screener.counterexample.after_out)}`
-      : "Probes matched and Lean 4 verified generated obligations.");
+      ? `before=${JSON.stringify(res.screener.counterexample.before_out)} vs after=${JSON.stringify(res.screener.counterexample.after_out)}`
+      : "Probes matched · Lean OK.");
 
   panel.innerHTML = `
     <div class="sandbox-result-head">
-      <span class="status-text ${statusClass(verdict)}">${esc(HUMAN_VERDICT[verdict] || verdict)} (${esc(verdict)})</span>
-      <span class="muted-sm tabular">${isStatic ? "Static snapshot · " : ""}${leanChecked ? `Lean OK (${esc(res.lean?.elapsed_sec)}s)` : "Rejected before Lean"}</span>
+      <span class="status-text ${statusClass(verdict)}">${esc(HUMAN_VERDICT[verdict] || verdict)}</span>
+      <span class="muted-sm tabular">${leanChecked ? `${esc(res.lean?.elapsed_sec)}s` : "Rejected"}</span>
     </div>
     <p class="muted" style="margin-bottom:12px;">${esc(detailText)}</p>
     ${
@@ -890,10 +903,8 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   qs("#themeToggle").textContent = theme === "dark" ? "Light" : "Dark";
   localStorage.setItem("catenaris_theme", theme);
-  if (state.activeCaseId === "flagos_ascend_diag") {
-    const c = activeCase();
-    if (c) renderEvidenceStrip(c, state.liveResultsByCase[c.case_id]);
-  }
+  const c = activeCase();
+  if (c) renderEvidenceStrip(c, state.liveResultsByCase[c.case_id]);
 }
 
 function setupControls() {
@@ -978,11 +989,11 @@ async function boot() {
 
     const tb = state.overview.trust_base || {};
     const lc = tb.lean_toolchain ? tb.lean_toolchain.replace("leanprover/lean4:v", "Lean ") : "Lean 4.23";
-    qs("#trustText").textContent = `${lc} · ${tb.axiom_count ?? 0} axioms`;
+    qs("#trustText").textContent = lc;
 
     if (state.staticMode) {
-      qs("#runLiveCaseBtn").textContent = "Replay check & view proof";
-      qs("#headerRunAllBtn").textContent = "All 5 cases";
+      qs("#runLiveCaseBtn").textContent = "Replay";
+      qs("#headerRunAllBtn").textContent = "All Cases";
     }
 
     if (state.cases.some((c) => c.case_id === "flagos_flaggems_clamp")) {
