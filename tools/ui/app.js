@@ -2,49 +2,64 @@
 
 const CASE_STORY = {
   flagos_flaggems_clamp: {
-    title: "FlagGems clamp [-0.5, 0.5]",
-    shortTag: "Bug on NaN",
+    sideTitle: "clamp",
+    title: "FlagGems Clamp",
+    shortTag: "NaN bug",
     tagCls: "tag-warn",
-    sidebarSummary: "Drops NaN to -0.5; normal inputs equal",
-    headlineNote: "Same result on all normal numbers, but Ascend lowering silently drops NaN to -0.5.",
-    suiteSummary: "Catches NaN output bug (NaN vs -0.5) and proves equivalence for all finite inputs",
+    sidebarSummary: "NaN drops to -0.5",
+    headlineNote: "Normal numbers match, but Ascend lowering silently drops NaN to -0.5.",
+    suiteSummary: "Catches NaN output bug (NaN vs -0.5) and proves equivalence for all finite numbers",
     jumpThm: "finite_inputs_equivalent",
+    leftRegex: /(arith\.cmpf|arith\.ori|arith\.select)/,
+    rightRegex: /(arith\.maxnumf|arith\.minnumf)/,
   },
   flagos_ascend_diag: {
-    title: "Ascend 2D diagonal",
+    sideTitle: "diag",
+    title: "Ascend 2D Diagonal",
     shortTag: "OOB caught",
     tagCls: "tag-ok",
-    sidebarSummary: "Matrix bounds proved; OOB bug caught",
+    sidebarSummary: "6x10 strided bounds",
     headlineNote: "Proves 2D diagonal reads match diagSpec safely, and catches unguarded %c128 OOB reads.",
     suiteSummary: "Proves arbitrary-size matrix safety + spec match; catches %c128 address 66 OOB",
     jumpThm: "parametric_diag_read_in_bounds",
+    leftRegex: /(memref\.subview|tensor\.extract_slice)/,
+    rightRegex: /%c128/,
   },
   flagos_flaggems_add: {
-    title: "FlagGems add",
-    shortTag: "Proved equal",
+    sideTitle: "add",
+    title: "FlagGems Add",
+    shortTag: "Proved",
     tagCls: "tag-ok",
-    sidebarSummary: "x + y matches Ascend x + y * 1",
+    sidebarSummary: "x + y == x + y * 1",
     headlineNote: "Proves both normal and special IEEE outputs match after alpha=1 lowering.",
     suiteSummary: "Proves x + y equals x + y * sitofp(1) across all inputs and bounds",
     jumpThm: "universal_symbolic_equiv",
+    leftRegex: /arith\.addf/,
+    rightRegex: /(arith\.sitofp|arith\.mulf|arith\.addf)/,
   },
   flagos_flaggems_abs: {
-    title: "FlagGems abs",
-    shortTag: "Proved equal",
+    sideTitle: "abs",
+    title: "FlagGems Abs",
+    shortTag: "Proved",
     tagCls: "tag-ok",
-    sidebarSummary: "|x| matches across lowerings",
+    sidebarSummary: "|x| lowering equiv",
     headlineNote: "Proves elementwise math.absf equivalence and MemRef slice safety.",
     suiteSummary: "Proves math.absf equivalence and MemRef slice bounds",
     jumpThm: "universal_symbolic_equiv",
+    leftRegex: /math\.absf/,
+    rightRegex: /math\.absf/,
   },
   flagos_flaggems_sub: {
-    title: "FlagGems sub",
-    shortTag: "Proved equal",
+    sideTitle: "sub",
+    title: "FlagGems Sub",
+    shortTag: "Proved",
     tagCls: "tag-ok",
-    sidebarSummary: "x - y matches Ascend x - y * 1",
+    sidebarSummary: "x - y == x - y * 1",
     headlineNote: "Proves elementwise subtraction matches after Ascend alpha=1 lowering.",
     suiteSummary: "Proves x - y equals x - y * sitofp(1) across all inputs and bounds",
     jumpThm: "universal_symbolic_equiv",
+    leftRegex: /arith\.subf/,
+    rightRegex: /(arith\.sitofp|arith\.mulf|arith\.subf)/,
   },
 };
 
@@ -52,14 +67,13 @@ const HUMAN_VERDICT = {
   SAFE_AND_EQUIVALENT: "Mathematically Equivalent",
   SAFE_AND_SPEC_EQUIVALENT: "Memory Safe & Spec Matched",
   COUNTEREXAMPLE_OUTPUT_DIFF: "Output Mismatch Found",
-  BOUNDS_VIOLATION: "Out-of-Bounds Read Caught",
+  BOUNDS_VIOLATION: "Out-of-Bounds Caught",
   PARSE_ERROR: "Unsupported Op Rejected",
 };
 
 const ABI_ROLE_MAP = {
   "0": "Huawei SyncBlockLock buffer",
   "1": "Huawei shared Workspace buffer",
-  "2": "Program kernel argument",
 };
 
 const state = {
@@ -75,7 +89,7 @@ const state = {
   staticRunFiles: {},
   runsDirLabel: "",
   activeSubtab: "diff",
-  firstDiffLines: { left: 0, right: 0 },
+  keyLines: { left: 0, right: 0 },
 };
 
 const qs = (sel) => document.querySelector(sel);
@@ -92,6 +106,17 @@ function esc(str) {
 
 function normText(str) {
   return String(str ?? "").replace(/\r\n/g, "\n").trim();
+}
+
+function formatVecHtml(arr, diffIndices = new Set(), diffCls = "") {
+  const items = (arr || []).map((v, idx) => {
+    const label = String(v).toLowerCase() === "nan" ? "NaN" : String(v);
+    if (diffIndices.has(idx)) {
+      return `<span class="${diffCls}">${esc(label)}</span>`;
+    }
+    return esc(label);
+  });
+  return `<span class="trace-vec">[${items.join(", ")}]</span>`;
 }
 
 function flashElement(el) {
@@ -138,42 +163,34 @@ function highlightLine(raw, mode = "mlir") {
   return out;
 }
 
-function renderCodeLines(text, mode = "mlir", diffSet = null, diffClass = "", highlightTheorem = false) {
+function findMatchingLines(text, regex) {
+  const set = new Set();
+  if (!regex) return set;
+  (text || "").split("\n").forEach((line, idx) => {
+    if (regex.test(line)) set.add(idx);
+  });
+  return set;
+}
+
+function renderCodeLines(text, mode = "mlir", keySet = null, keyClass = "", highlightTheorem = false) {
   return (text || "")
     .split("\n")
     .map((line, idx) => {
       let cls = "code-line";
-      if (diffSet && diffSet.has(idx)) cls += ` ${diffClass}`;
+      if (keySet && keySet.has(idx)) cls += ` ${keyClass}`;
       if (highlightTheorem && /^\s*theorem\s+/.test(line)) cls += " line-thm";
       return `<div class="${cls}" data-line="${idx + 1}"><span class="ln tabular">${idx + 1}</span><span class="lc">${highlightLine(line, mode)}</span></div>`;
     })
     .join("");
 }
 
-function computeLineDiffSets(leftText, rightText) {
-  const leftLines = (leftText || "").split("\n");
-  const rightLines = (rightText || "").split("\n");
-  const leftSet = new Set(leftLines.map((s) => s.trim()));
-  const rightSet = new Set(rightLines.map((s) => s.trim()));
-  const leftDiff = new Set();
-  const rightDiff = new Set();
-  leftLines.forEach((l, i) => {
-    if (l.trim() && !rightSet.has(l.trim())) leftDiff.add(i);
-  });
-  rightLines.forEach((r, i) => {
-    if (r.trim() && !leftSet.has(r.trim())) rightDiff.add(i);
-  });
-  return { leftDiff, rightDiff };
-}
-
-function scrollPaneToLine(containerEl, lineIndex) {
+function scrollPaneToLine(containerEl, lineIndex, center = true) {
   if (!containerEl) return;
   const rows = containerEl.querySelectorAll(".code-line");
   const target = rows[Math.max(0, Math.min(lineIndex, rows.length - 1))];
   if (!target) return;
-  const topOffset = Math.max(0, target.offsetTop - containerEl.offsetTop - 36);
-  containerEl.scrollTo({ top: topOffset, behavior: "smooth" });
-  flashElement(target);
+  const offset = center ? Math.max(0, target.offsetTop - containerEl.offsetTop - 90) : Math.max(0, target.offsetTop - containerEl.offsetTop - 24);
+  containerEl.scrollTop = offset;
 }
 
 function switchSubtab(subtab) {
@@ -184,7 +201,7 @@ function switchSubtab(subtab) {
   if (jumpBtn) {
     if (subtab === "diff") {
       jumpBtn.hidden = false;
-      jumpBtn.textContent = "Jump to first diff";
+      jumpBtn.textContent = "Jump to key lines";
     } else if (subtab === "emitted" || subtab === "curated") {
       jumpBtn.hidden = false;
       jumpBtn.textContent = "Jump to theorems";
@@ -201,8 +218,10 @@ function jumpToSubtabAndHighlight(subtab, theoremPrefix = null) {
     inspector.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
   if (subtab === "diff") {
-    scrollPaneToLine(qs("#leftCodeView"), state.firstDiffLines.left);
-    scrollPaneToLine(qs("#rightCodeView"), state.firstDiffLines.right);
+    scrollPaneToLine(qs("#leftCodeView"), state.keyLines.left, true);
+    scrollPaneToLine(qs("#rightCodeView"), state.keyLines.right, true);
+    flashElement(qs("#leftCodeView"));
+    flashElement(qs("#rightCodeView"));
     return;
   }
   const pane = subtab === "emitted" ? qs("#emittedCodeView") : qs("#curatedCodeView");
@@ -210,7 +229,7 @@ function jumpToSubtabAndHighlight(subtab, theoremPrefix = null) {
   const rows = Array.from(pane.querySelectorAll(".code-line"));
   let idx = rows.findIndex((r) => theoremPrefix && r.textContent.includes(theoremPrefix));
   if (idx < 0) idx = rows.findIndex((r) => r.textContent.includes("theorem "));
-  scrollPaneToLine(pane, idx >= 0 ? idx : 0);
+  scrollPaneToLine(pane, idx >= 0 ? idx : 0, true);
   flashElement(pane.closest(".code-col"));
 }
 
@@ -225,12 +244,12 @@ function renderCaseSidebar() {
   });
   qs("#caseList").innerHTML = ordered
     .map((c) => {
-      const story = CASE_STORY[c.case_id] || { title: c.case_id, shortTag: c.mode, tagCls: "", sidebarSummary: "" };
+      const story = CASE_STORY[c.case_id] || { sideTitle: c.case_id, shortTag: c.mode, tagCls: "", sidebarSummary: "" };
       const active = c.case_id === state.activeCaseId ? "active" : "";
       return `
         <button class="case-row ${active}" data-case-id="${esc(c.case_id)}" type="button">
           <div class="case-row-top">
-            <span class="case-row-name">${esc(story.title)}</span>
+            <span class="case-row-name">${esc(story.sideTitle)}</span>
             <span class="case-row-tag ${esc(story.tagCls)}">${esc(story.shortTag)}</span>
           </div>
           <span class="case-row-sub">${esc(story.sidebarSummary)}</span>
@@ -260,11 +279,11 @@ function renderDiagSvg() {
   const isDark = document.documentElement.dataset.theme === "dark";
   const baseFill = isDark ? "#1a1f29" : "#ffffff";
   const baseStroke = isDark ? "#2c3342" : "#d8d8cf";
-  const baseText = isDark ? "#a1a8b5" : "#525760";
+  const baseText = isDark ? "#a1a8b5" : "#555b65";
   const okFill = isDark ? "rgba(52,211,153,0.22)" : "#e1f4eb";
-  const okStroke = isDark ? "#34d399" : "#0e7a48";
+  const okStroke = isDark ? "#34d399" : "#0d7a49";
   const errFill = isDark ? "rgba(248,113,113,0.24)" : "#fde4e4";
-  const errStroke = isDark ? "#f87171" : "#b91c1c";
+  const errStroke = isDark ? "#f87171" : "#dc2626";
 
   const out = [];
   for (let r = 0; r < totalRows; r++) {
@@ -296,8 +315,8 @@ function renderDiagSvg() {
     }
   }
   const msg = state.diagOobSimulated
-    ? "Buggy %c128 kernel reads k=6 -> address 66 >= capacity 60 (Out-of-Bounds caught)"
-    : "Safe tail guard %16 bounds k in [0..5] -> max address 55 < capacity 60";
+    ? "Buggy %c128 kernel reads k=6 -> address 66 >= capacity 60 (OOB caught)"
+    : "Tail guard %16 bounds k in [0..5] -> max address 55 < capacity 60";
   const mc = state.diagOobSimulated ? errStroke : okStroke;
   out.push(`<text x="${padX}" y="${padY + totalRows * cellH + 16}" fill="${mc}" font-size="12" font-weight="600" font-family="monospace">${esc(msg)}</text>`);
   return `<svg class="diag-svg" viewBox="0 0 588 ${svgH}" xmlns="http://www.w3.org/2000/svg">${out.join("")}</svg>`;
@@ -313,17 +332,38 @@ function renderEvidenceStrip(c, live) {
       before_out: ["nan", "0.0", "0.0"],
       after_out: ["-0.5", "0.0", "0.0"],
     };
+    const inVec = cx.inputs.input0 || [];
     container.innerHTML = `
       <div class="findings-split">
-        <div class="finding-block finding-warn">
-          <span class="finding-title">1. Bug caught on NaN input</span>
-          <span class="finding-data">Input ${esc(JSON.stringify(cx.inputs.input0 || cx.inputs))} -> Original ${esc(JSON.stringify(cx.before_out))} != Ascend ${esc(JSON.stringify(cx.after_out))}</span>
-          <button id="jumpClampDiffBtn" class="link-btn" type="button">Jump to differing IR lines ↓</button>
+        <div class="finding-card finding-warn">
+          <div class="finding-head">
+            <span class="finding-title">1. Bug caught on NaN input</span>
+            <button id="jumpClampDiffBtn" class="link-btn" type="button">Inspect bug lines ↓</button>
+          </div>
+          <div class="trace-grid">
+            <div class="trace-row">
+              <span class="trace-step"><span class="muted-sm">Input</span> ${formatVecHtml(inVec, new Set([0]), "val-warn")}</span>
+            </div>
+            <div class="trace-row">
+              <span class="trace-step"><span class="muted-sm">Original</span> ${formatVecHtml(cx.before_out, new Set([0]), "val-warn")}</span>
+              <span class="muted-sm">!=</span>
+              <span class="trace-step"><span class="muted-sm">Ascend</span> ${formatVecHtml(cx.after_out, new Set([0]), "val-danger")}</span>
+            </div>
+          </div>
+          <span class="muted-sm">Original cmpf une keeps NaN; Ascend maxnumf converts NaN to -0.5.</span>
         </div>
-        <div class="finding-block finding-ok">
-          <span class="finding-title">2. Proved equal on all normal numbers</span>
-          <span class="finding-data">Without NaN, both produce identical clamped output in [-0.5, 0.5] for every finite rational.</span>
-          <button id="jumpClampThmBtn" class="link-btn" type="button">Jump to Lean 4 theorem ↓</button>
+
+        <div class="finding-card finding-ok">
+          <div class="finding-head">
+            <span class="finding-title">2. Proved equal on normal numbers</span>
+            <button id="jumpClampThmBtn" class="link-btn" type="button">View Lean 4 theorem ↓</button>
+          </div>
+          <div class="trace-row">
+            <span class="trace-step"><span class="muted-sm">Finite inputs</span> <span class="trace-vec">∀ q0 q1 q2 : QVal</span></span>
+            <span class="muted-sm">→</span>
+            <span class="val-ok">100% Identical Output</span>
+          </div>
+          <span class="muted-sm">Without NaN, both kernels match on every finite number inside [-0.5, 0.5].</span>
         </div>
       </div>
     `;
@@ -336,7 +376,7 @@ function renderEvidenceStrip(c, live) {
     const oobErr = live?.screener?.oob_control?.error || "buffer 'input0' address 66 out of bounds [0, 60)";
     container.innerHTML = `
       <div class="diag-strip-head">
-        <span class="muted-sm">Interactive 6 x 10 matrix memory map (60 elements total):</span>
+        <span class="muted-sm">Interactive 6 x 10 strided matrix (60 elements total)</span>
         <div class="seg-control" role="group" aria-label="Diagonal kernel variant">
           <button id="diagSafeBtn" class="seg-item ${state.diagOobSimulated ? "" : "active"}" type="button">Safe Guarded Kernel</button>
           <button id="diagOobBtn" class="seg-item ${state.diagOobSimulated ? "active" : ""}" type="button">Buggy Kernel (OOB at addr 66)</button>
@@ -345,15 +385,22 @@ function renderEvidenceStrip(c, live) {
       <div class="diag-strip-body">
         <div>${renderDiagSvg()}</div>
         <div class="diag-notes">
-          <div class="finding-block finding-ok">
-            <span class="finding-title">Safe kernel matches spec &amp; stays in bounds</span>
-            <span class="finding-data">Output: [100, 111, 122, 133, 144, 155] (valid for any rows/cols shape)</span>
-            <button id="jumpDiagThmBtn" class="link-btn" type="button">Jump to parametric Lean 4 proof ↓</button>
+          <div class="finding-card finding-ok">
+            <div class="finding-head">
+              <span class="finding-title">Safe kernel matches spec</span>
+              <button id="jumpDiagThmBtn" class="link-btn" type="button">View bounds proof ↓</button>
+            </div>
+            <div class="trace-row">
+              <span class="muted-sm">Output</span> ${formatVecHtml([100, 111, 122, 133, 144, 155], new Set(), "")}
+            </div>
+            <span class="muted-sm">Proved in bounds for all valid 2D shapes in Lean 4.</span>
           </div>
-          <div class="finding-block finding-danger">
-            <span class="finding-title">Buggy variant caught before hardware run</span>
-            <span class="finding-data">${esc(oobErr)}</span>
-            <button id="jumpDiagDiffBtn" class="link-btn" type="button">Jump to unguarded %c128 line ↓</button>
+          <div class="finding-card finding-danger">
+            <div class="finding-head">
+              <span class="finding-title">Buggy %c128 kernel caught</span>
+              <button id="jumpDiagDiffBtn" class="link-btn" type="button">Inspect %c128 line ↓</button>
+            </div>
+            <div class="trace-row"><span class="val-danger mono">${esc(oobErr)}</span></div>
           </div>
         </div>
       </div>
@@ -376,15 +423,28 @@ function renderEvidenceStrip(c, live) {
   const p = probes[0];
   container.innerHTML = `
     <div class="findings-split">
-      <div class="finding-block finding-ok">
-        <span class="finding-title">Concrete execution matches across lowered IR</span>
-        <span class="finding-data">${p ? `Probe output: ${esc(JSON.stringify(p.before_out))} == ${esc(JSON.stringify(p.after_out))}` : "Both kernels match on finite & IEEE special probes"}</span>
-        <button id="jumpPairDiffBtn" class="link-btn" type="button">Jump to differing IR lines ↓</button>
+      <div class="finding-card finding-ok">
+        <div class="finding-head">
+          <span class="finding-title">1. Execution probes match identically</span>
+          <button id="jumpPairDiffBtn" class="link-btn" type="button">Inspect key IR lines ↓</button>
+        </div>
+        <div class="trace-row">
+          <span class="muted-sm">Output</span>
+          ${p ? formatVecHtml(p.before_out, new Set(), "") : `<span class="trace-vec">Matched</span>`}
+          <span class="muted-sm">==</span>
+          ${p ? formatVecHtml(p.after_out, new Set(), "") : `<span class="trace-vec">Matched</span>`}
+        </div>
+        <span class="muted-sm">Passes finite rational and IEEE-754 special-value probes with bounds checked.</span>
       </div>
-      <div class="finding-block finding-ok">
-        <span class="finding-title">Universal equivalence proved in Lean 4</span>
-        <span class="finding-data">Theorem: ${esc(c.proof_module)}.${esc((c.curated_theorems || [])[0] || "universal_symbolic_equiv")}</span>
-        <button id="jumpPairThmBtn" class="link-btn" type="button">Jump to Lean 4 theorem ↓</button>
+      <div class="finding-card finding-ok">
+        <div class="finding-head">
+          <span class="finding-title">2. Universal equivalence proved</span>
+          <button id="jumpPairThmBtn" class="link-btn" type="button">View Lean 4 theorem ↓</button>
+        </div>
+        <div class="trace-row">
+          <span class="trace-vec">${esc(c.proof_module)}.${esc((c.curated_theorems || [])[0] || "universal_symbolic_equiv")}</span>
+        </div>
+        <span class="muted-sm">Constructive proof in pure Lean 4.23.0 with zero axioms.</span>
       </div>
     </div>
   `;
@@ -414,20 +474,26 @@ function renderWorkbench() {
 
   const leftSide = c.before || c.kernel;
   const rightSide = c.after || c.oob_control;
-  qs("#leftPaneTitle").textContent = leftSide ? leftSide.label : "Side A";
+  qs("#leftPaneTitle").textContent = c.mode === "pair" ? "Original" : "Safe Kernel";
   qs("#leftPaneMeta").textContent = leftSide ? `${leftSide.func_name} (${leftSide.op_count} ops)` : "";
-  qs("#rightPaneTitle").textContent = rightSide ? rightSide.label : "Side B";
+  qs("#rightPaneTitle").textContent = c.mode === "pair" ? "Ascend Lowered" : "Buggy OOB Control";
   qs("#rightPaneMeta").textContent = rightSide ? `${rightSide.func_name} (${rightSide.op_count} ops)` : "";
 
   const leftText = leftSide ? leftSide.mlir_text : "";
   const rightText = rightSide ? rightSide.mlir_text : "";
-  const { leftDiff, rightDiff } = computeLineDiffSets(leftText, rightText);
-  const firstL = leftDiff.size ? Math.min(...leftDiff) : 0;
-  const firstR = rightDiff.size ? Math.min(...rightDiff) : 0;
-  state.firstDiffLines = { left: firstL, right: firstR };
+  const leftKeySet = findMatchingLines(leftText, story.leftRegex);
+  const rightKeySet = findMatchingLines(rightText, story.rightRegex);
+  state.keyLines = {
+    left: leftKeySet.size ? Math.min(...leftKeySet) : 0,
+    right: rightKeySet.size ? Math.min(...rightKeySet) : 0,
+  };
 
-  qs("#leftCodeView").innerHTML = renderCodeLines(leftText, "mlir", leftDiff, "line-del", false);
-  qs("#rightCodeView").innerHTML = renderCodeLines(rightText, "mlir", rightDiff, "line-add", false);
+  const rightKeyClass = c.case_id === "flagos_flaggems_clamp" || c.case_id === "flagos_ascend_diag" ? "line-key-bug" : "line-key-right";
+  qs("#leftCodeView").innerHTML = renderCodeLines(leftText, "mlir", leftKeySet, "line-key-left", false);
+  qs("#rightCodeView").innerHTML = renderCodeLines(rightText, "mlir", rightKeySet, rightKeyClass, false);
+
+  scrollPaneToLine(qs("#leftCodeView"), state.keyLines.left, true);
+  scrollPaneToLine(qs("#rightCodeView"), state.keyLines.right, true);
 
   if (live?.lean?.task_source) {
     qs("#emittedFilePath").textContent = live.lean.task_relpath || "VerifyTask.lean";
@@ -458,11 +524,11 @@ function renderWorkbench() {
     .join("");
   qs("#abiDetailGrid").innerHTML = `
     <div class="code-col">
-      <div class="code-col-head"><span>Kernel argument mapping</span><span class="muted-sm">${esc(leftSide?.func_name || "")}</span></div>
+      <div class="code-col-head"><span class="pane-title">Kernel argument mapping</span><span class="pane-meta">${esc(leftSide?.func_name || "")}</span></div>
       <div class="code-scroll"><table class="data-table"><thead><tr><th>SSA</th><th>Role</th><th>Binding</th></tr></thead><tbody>${bindingsRows}</tbody></table></div>
     </div>
     <div class="code-col">
-      <div class="code-col-head"><span>Ascend compiler attributes</span><span class="muted-sm">${esc((c.dialects_used || []).join(", "))}</span></div>
+      <div class="code-col-head"><span class="pane-title">Ascend compiler attributes</span><span class="pane-meta">${esc((c.dialects_used || []).join(", "))}</span></div>
       <div class="code-scroll"><table class="data-table"><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>${attrsRows}</tbody></table></div>
     </div>
   `;
@@ -694,7 +760,7 @@ function renderCustomResultPanel(res, isStatic = false) {
     <p class="muted" style="margin-bottom:12px;">${esc(detailText)}</p>
     ${
       res.lean?.task_source
-        ? `<div class="code-col"><div class="code-col-head"><span>VerifyTask.lean</span><span class="muted-sm mono">${esc(res.lean.task_relpath || "")}</span></div><div class="code-scroll">${renderCodeLines(res.lean.task_source, "lean", null, "", true)}</div></div>`
+        ? `<div class="code-col"><div class="code-col-head"><span class="pane-title">VerifyTask.lean</span><span class="pane-meta mono">${esc(res.lean.task_relpath || "")}</span></div><div class="code-scroll">${renderCodeLines(res.lean.task_source, "lean", null, "", true)}</div></div>`
         : ""
     }
   `;

@@ -18,7 +18,7 @@
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
           <path d="M14 2.5L24.5 8.5V19.5L14 25.5L3.5 19.5V8.5L14 2.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
-          <path d="M9.5 14L12.7 17.2L18.8 11" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M9.5 14L12.7 17.2L18.8 11" stroke="var(--ok)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
         <span class="wordmark">Catenaris</span>
       </div>
@@ -33,7 +33,7 @@
       <div class="topbar-right">
         <span id="trustText" class="trust-note tabular">Lean 4.23.0 · 0 axioms</span>
         <button id="themeToggle" class="btn-ghost" type="button" aria-label="Toggle color theme">Dark</button>
-        <button id="headerRunAllBtn" class="btn-primary" type="button">Run all</button>
+        <button id="headerRunAllBtn" class="btn-primary" type="button">All 5 cases</button>
       </div>
     </header>
 
@@ -44,14 +44,14 @@
       <section id="tab-workbench" class="tab-panel active">
         <div class="workbench-grid">
           <aside class="case-sidebar" aria-label="FlagOS Ascend cases">
-            <div class="sidebar-title">Verification stories (5)</div>
+            <div class="sidebar-title">Verification cases</div>
             <div id="caseList" class="case-list"></div>
           </aside>
 
           <div class="stage">
             <div id="stageHead" class="stage-head">
               <div class="stage-title-group">
-                <h1 id="heroTitle">FlagGems clamp</h1>
+                <h1 id="heroTitle">FlagGems Clamp</h1>
                 <p id="heroDesc" class="muted">Select a kernel to inspect or verify.</p>
               </div>
               <div class="stage-actions">
@@ -74,27 +74,27 @@
                   <button class="seg-item" data-subtab="abi" type="button">Ascend Hardware ABI</button>
                 </div>
                 <div class="inspector-tools">
-                  <button id="jumpKeyLineBtn" class="btn-ghost" type="button">Jump to first diff</button>
+                  <button id="jumpKeyLineBtn" class="btn-ghost" type="button">Jump to key lines</button>
                   <button id="copyCurrentCodeBtn" class="btn-ghost" type="button">Copy</button>
                 </div>
               </div>
 
               <div id="subtab-diff" class="subtab-pane active">
                 <div class="tab-guide">
-                  <span>Side-by-side compiler IR (MLIR Linalg): original kernel vs Huawei Ascend lowering. Shaded lines mark instruction differences.</span>
+                  <span>Side-by-side MLIR Linalg IR: shaded rows pinpoint the exact instructions under verification.</span>
                 </div>
                 <div class="diff-grid">
                   <div class="code-col">
                     <div class="code-col-head">
-                      <span id="leftPaneTitle">Original</span>
-                      <span id="leftPaneMeta" class="muted-sm mono"></span>
+                      <span id="leftPaneTitle" class="pane-title">Original</span>
+                      <span id="leftPaneMeta" class="pane-meta mono"></span>
                     </div>
                     <div id="leftCodeView" class="code-scroll"></div>
                   </div>
                   <div class="code-col">
                     <div class="code-col-head">
-                      <span id="rightPaneTitle">Ascend Lowered</span>
-                      <span id="rightPaneMeta" class="muted-sm mono"></span>
+                      <span id="rightPaneTitle" class="pane-title">Ascend Lowered</span>
+                      <span id="rightPaneMeta" class="pane-meta mono"></span>
                     </div>
                     <div id="rightCodeView" class="code-scroll"></div>
                   </div>
@@ -103,13 +103,13 @@
 
               <div id="subtab-emitted" class="subtab-pane">
                 <div class="tab-guide">
-                  <span>Auto-generated Lean 4 script translated from the MLIR above and verified by Lean 4.23.0 (0 axioms, 0 sorry).</span>
+                  <span>Auto-generated Lean 4 script translated from the MLIR above and checked by Lean 4.23.0 (0 axioms, 0 sorry).</span>
                   <span id="emittedStatusText" class="muted-sm mono">Not emitted</span>
                 </div>
                 <div class="code-col">
                   <div class="code-col-head">
-                    <span id="emittedFilePath" class="mono">VerifyTask.lean</span>
-                    <button id="jumpEmittedThmBtn" class="link-btn" type="button">Scroll to theorem lines</button>
+                    <span id="emittedFilePath" class="pane-title mono">VerifyTask.lean</span>
+                    <button id="jumpEmittedThmBtn" class="link-btn" type="button">Scroll to theorems</button>
                   </div>
                   <div id="emittedCodeView" class="code-scroll code-tall"></div>
                 </div>
@@ -122,8 +122,8 @@
                 </div>
                 <div class="code-col">
                   <div class="code-col-head">
-                    <span id="curatedFilePath" class="mono"></span>
-                    <button id="jumpCuratedThmBtn" class="link-btn" type="button">Scroll to main theorem</button>
+                    <span id="curatedFilePath" class="pane-title mono"></span>
+                    <button id="jumpCuratedThmBtn" class="link-btn" type="button">Scroll to theorem</button>
                   </div>
                   <div id="curatedCodeView" class="code-scroll code-tall"></div>
                 </div>
@@ -131,7 +131,7 @@
 
               <div id="subtab-abi" class="subtab-pane">
                 <div class="tab-guide">
-                  <span>Huawei Ascend FlagTree calling convention: maps input buffers, sync locks, workspace, and NPU core modes to kernel arguments.</span>
+                  <span>Huawei Ascend FlagTree calling convention: how buffers, sync locks, and core modes map into kernel arguments.</span>
                 </div>
                 <div id="abiDetailGrid" class="abi-grid"></div>
               </div>
@@ -159,7 +159,7 @@
                 <th>Case</th>
                 <th>What it verifies</th>
                 <th>Dialects</th>
-                <th>Human-readable verdict</th>
+                <th>Verdict</th>
                 <th>Lean kernel</th>
                 <th></th>
               </tr>
@@ -174,7 +174,7 @@
         <div class="section-head">
           <div>
             <h1>Custom MLIR sandbox</h1>
-            <p class="muted">Pick a preset bug or edit the MLIR text to see the verifier catch arithmetic drift, out-of-bounds slices, or unknown ops.</p>
+            <p class="muted">Select a preset mutation or edit the MLIR text to see Lean 4 catch arithmetic bugs, OOB slices, or unknown ops.</p>
           </div>
           <button id="sandboxVerifyBtn" class="btn-primary" type="button">Verify custom IR</button>
         </div>
@@ -194,11 +194,11 @@
 
         <div id="sandboxEditorGrid" class="diff-grid sandbox-grid">
           <div class="code-col">
-            <div class="code-col-head"><span id="sandboxLeftLabel">Before MLIR</span></div>
+            <div class="code-col-head"><span id="sandboxLeftLabel" class="pane-title">Before MLIR</span></div>
             <textarea id="sandboxLeftInput" class="code-editor" spellcheck="false"></textarea>
           </div>
           <div id="sandboxRightCard" class="code-col">
-            <div class="code-col-head"><span id="sandboxRightLabel">After MLIR</span></div>
+            <div class="code-col-head"><span id="sandboxRightLabel" class="pane-title">After MLIR</span></div>
             <textarea id="sandboxRightInput" class="code-editor" spellcheck="false"></textarea>
           </div>
         </div>
@@ -211,7 +211,7 @@
         <div class="section-head">
           <div>
             <h1>Verification receipts</h1>
-            <p id="runsDirLabel" class="muted">Immutable logs, JSON summaries, and generated VerifyTask.lean files for each run.</p>
+            <p id="runsDirLabel" class="muted">Stored run artifacts, JSON summaries, and generated VerifyTask.lean files.</p>
           </div>
           <button id="refreshRunsBtn" class="btn-ghost" type="button">Refresh</button>
         </div>
