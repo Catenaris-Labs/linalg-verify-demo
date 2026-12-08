@@ -27,6 +27,11 @@ const CASE_STORY = {
     shortTag: "Proved",
     tagCls: "tag-ok",
     suiteSummary: "x + y == x + y * 1",
+    inputLabel: "x, y",
+    origOp: "x + y",
+    ascendOp: "x + y * 1",
+    proofDomain: "∀ x, y",
+    proofEq: "x + y = x + y · 1",
     jumpThm: "universal_symbolic_equiv",
     leftRegex: /arith\.addf/,
     rightRegex: /(arith\.sitofp|arith\.mulf|arith\.addf)/,
@@ -37,6 +42,11 @@ const CASE_STORY = {
     shortTag: "Proved",
     tagCls: "tag-ok",
     suiteSummary: "|x| lowering",
+    inputLabel: "x",
+    origOp: "absf x",
+    ascendOp: "absf x",
+    proofDomain: "∀ x",
+    proofEq: "Original(x) = Ascend(x)",
     jumpThm: "universal_symbolic_equiv",
     leftRegex: /math\.absf/,
     rightRegex: /math\.absf/,
@@ -47,6 +57,11 @@ const CASE_STORY = {
     shortTag: "Proved",
     tagCls: "tag-ok",
     suiteSummary: "x - y == x - y * 1",
+    inputLabel: "x, y",
+    origOp: "x - y",
+    ascendOp: "x - y * 1",
+    proofDomain: "∀ x, y",
+    proofEq: "x - y = x - y · 1",
     jumpThm: "universal_symbolic_equiv",
     leftRegex: /arith\.subf/,
     rightRegex: /(arith\.sitofp|arith\.mulf|arith\.subf)/,
@@ -300,6 +315,43 @@ function renderClampSvg(inVec, beforeOut, afterOut) {
   `;
 }
 
+function renderPairMatchSvg(inputLabel, origOp, ascendOp, beforeOut, afterOut) {
+  const isDark = document.documentElement.dataset.theme === "dark";
+  const boxFill = isDark ? "#0f1217" : "#f5f5f2";
+  const boxStroke = isDark ? "#2c3342" : "#d8d8cf";
+  const textInk = isDark ? "#f3f4f6" : "#111315";
+  const textMuted = isDark ? "#9ca3af" : "#555b65";
+  const lineStroke = isDark ? "#4b5563" : "#b8b8ae";
+  const okFill = isDark ? "rgba(52, 211, 153, 0.14)" : "#edf8f2";
+  const okStroke = isDark ? "#34d399" : "#0d7a49";
+
+  const beforeLabel = beforeOut ? formatVecText(beforeOut) : "Matched";
+  const afterLabel = afterOut ? formatVecText(afterOut) : "Matched";
+
+  return `
+    <svg class="clamp-svg" viewBox="0 0 600 108" xmlns="http://www.w3.org/2000/svg" aria-label="Lowering output match">
+      <rect x="2" y="27" width="144" height="54" rx="6" fill="${boxFill}" stroke="${boxStroke}" stroke-width="1.2" />
+      <text x="14" y="46" fill="${textMuted}" font-size="13" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">Input</text>
+      <text x="14" y="68" fill="${textInk}" font-size="13" font-weight="600" font-family="JetBrains Mono, monospace">${esc(inputLabel)}</text>
+
+      <path d="M146 54 H172 V26 H198" fill="none" stroke="${lineStroke}" stroke-width="1.5" />
+      <path d="M192 21 L200 26 L192 31" fill="none" stroke="${lineStroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M146 54 H172 V82 H198" fill="none" stroke="${lineStroke}" stroke-width="1.5" />
+      <path d="M192 77 L200 82 L192 87" fill="none" stroke="${lineStroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+      <rect x="202" y="4" width="396" height="44" rx="6" fill="${okFill}" stroke="${okStroke}" stroke-width="1.2" />
+      <text x="214" y="31" fill="${okStroke}" font-size="13" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">Original</text>
+      <text x="282" y="31" fill="${textMuted}" font-size="13" font-family="JetBrains Mono, monospace">${esc(origOp)}</text>
+      <text x="586" y="31" text-anchor="end" fill="${okStroke}" font-size="13" font-weight="600" font-family="JetBrains Mono, monospace">&#8594; ${esc(beforeLabel)}</text>
+
+      <rect x="202" y="60" width="396" height="44" rx="6" fill="${okFill}" stroke="${okStroke}" stroke-width="1.2" />
+      <text x="214" y="87" fill="${okStroke}" font-size="13" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">Ascend</text>
+      <text x="282" y="87" fill="${textMuted}" font-size="13" font-family="JetBrains Mono, monospace">${esc(ascendOp)}</text>
+      <text x="586" y="87" text-anchor="end" fill="${okStroke}" font-size="13" font-weight="600" font-family="JetBrains Mono, monospace">&#8594; ${esc(afterLabel)}</text>
+    </svg>
+  `;
+}
+
 function renderDiagSvg() {
   const cols = 10;
   const cellW = 54;
@@ -440,25 +492,22 @@ function renderEvidenceStrip(c, live) {
   const probes = live?.screener?.probes || [];
   const p = probes[0];
   container.innerHTML = `
-    <div class="findings-split">
+    <div class="clamp-strip-body">
       <div class="finding-card finding-ok">
         <div class="finding-head">
-          <span class="finding-title">Probe Output</span>
+          <span class="finding-title">Lowering Match</span>
           <button id="jumpPairDiffBtn" class="link-btn" type="button">Inspect IR ↓</button>
         </div>
-        <div class="trace-row">
-          ${p ? formatVecHtml(p.before_out, new Set(), "") : `<span class="trace-vec">Matched</span>`}
-          <span class="muted-sm">==</span>
-          ${p ? formatVecHtml(p.after_out, new Set(), "") : `<span class="trace-vec">Matched</span>`}
-        </div>
+        ${renderPairMatchSvg(story.inputLabel || "x", story.origOp || "Original", story.ascendOp || "Ascend", p?.before_out, p?.after_out)}
       </div>
       <div class="finding-card finding-ok">
         <div class="finding-head">
-          <span class="finding-title">Lean 4 Proof</span>
+          <span class="finding-title">All Inputs</span>
           <button id="jumpPairThmBtn" class="link-btn" type="button">Theorem ↓</button>
         </div>
-        <div class="trace-row">
-          <span class="trace-vec">${esc((c.curated_theorems || [])[0] || "universal_symbolic_equiv")}</span>
+        <div class="proof-tile-body">
+          <span class="proof-eq mono">${esc(story.proofDomain || "∀ inputs")}</span>
+          <span class="val-ok">${esc(story.proofEq || "Original = Ascend")}</span>
         </div>
       </div>
     </div>
@@ -973,7 +1022,7 @@ async function boot() {
     }
 
     if (!liveReady) {
-      const snapResp = await fetch("./snapshot.json");
+      const snapResp = await fetch("./snapshot.json?v=4");
       if (!snapResp.ok) throw new Error("Neither live API nor ./snapshot.json is reachable.");
       const snap = await snapResp.json();
       state.staticMode = true;
@@ -996,7 +1045,10 @@ async function boot() {
       qs("#headerRunAllBtn").textContent = "All Cases";
     }
 
-    if (state.cases.some((c) => c.case_id === "flagos_flaggems_clamp")) {
+    const requestedCase = new URLSearchParams(window.location.search).get("case");
+    if (requestedCase && state.cases.some((c) => c.case_id === requestedCase)) {
+      state.activeCaseId = requestedCase;
+    } else if (state.cases.some((c) => c.case_id === "flagos_flaggems_clamp")) {
       state.activeCaseId = "flagos_flaggems_clamp";
     } else if (state.cases.length) {
       state.activeCaseId = state.cases[0].case_id;
