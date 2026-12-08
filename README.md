@@ -1,6 +1,6 @@
 # Linalg + Huawei Ascend Formal Verification Workbench
 
-**Live Interactive Static Demo (GitHub Pages):** https://cudraniatrec.github.io/linalg-verify-demo/
+**Live Interactive Static Demo (GitHub Pages):** https://catenaris-labs.github.io/linalg-verify-demo/
 
 Formal verification workbench for **MLIR Linalg** kernels lowered through Huawei Ascend's FlagTree (`--triton-to-linalg-incubated`) pipeline on real **FlagOS / FlagGems** operators, powered by **pure Lean 4.23.0** (`0 sorry`, `0 custom axioms`, zero Mathlib dependencies) and a zero-dependency Python web UI & bounded evaluator.
 

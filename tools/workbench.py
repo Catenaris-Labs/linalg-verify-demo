@@ -398,6 +398,9 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runs_dir: Path = DE
             if path == "/app.js":
                 self._send_asset("app.js", "application/javascript; charset=utf-8")
                 return
+            if path == "/favicon.svg":
+                self._send_asset("favicon.svg", "image/svg+xml")
+                return
             if path == "/api/overview":
                 case_dirs = sorted(p.parent for p in (LINALG_ROOT / "cases").glob("*/case.json"))
                 self._send_json(HTTPStatus.OK, {

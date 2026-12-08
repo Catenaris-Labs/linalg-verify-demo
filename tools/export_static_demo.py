@@ -150,7 +150,7 @@ def export_static_site(out_dir: Path, runs_dir: Path | None = None) -> Path:
         "runs_dir_label": "Pre-verified Lean 4.23.0 Snapshot",
     }
 
-    for fname in ("index.html", "style.css", "app.js"):
+    for fname in ("index.html", "style.css", "app.js", "favicon.svg"):
         shutil.copy2(workbench.UI_DIR / fname, out_dir / fname)
     (out_dir / "snapshot.json").write_text(json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")

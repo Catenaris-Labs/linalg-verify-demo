@@ -141,8 +141,10 @@ h1 {
 }
 
 .brand-mark {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 25px;
+  color: var(--ink);
+  flex-shrink: 0;
 }
 
 .wordmark {
