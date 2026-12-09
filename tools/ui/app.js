@@ -1045,7 +1045,7 @@ async function boot() {
     }
 
     if (!liveReady) {
-      const snapResp = await fetch("./snapshot.json?v=6");
+      const snapResp = await fetch("./snapshot.json?v=7");
       if (!snapResp.ok) throw new Error("Neither live API nor ./snapshot.json is reachable.");
       const snap = await snapResp.json();
       state.staticMode = true;

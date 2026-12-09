@@ -1,14 +1,16 @@
 <p align="left">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/catenaris-full-white.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/catenaris-full-ink.svg" />
-    <img src="assets/catenaris-full-ink.svg" alt="Catenaris" width="168" />
-  </picture>
+  <a href="https://catenaris.ai/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/catenaris-full-white.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="assets/catenaris-full-ink.svg" />
+      <img src="assets/catenaris-full-ink.svg" alt="Catenaris" width="168" />
+    </picture>
+  </a>
 </p>
 
 # Linalg + Huawei Ascend Formal Verification Workbench
 
-**Live Interactive Demo:** https://catenaris-labs.github.io/linalg-verify-demo/
+**Live Interactive Demo:** https://catenaris-labs.github.io/linalg-verify-demo/ · **Catenaris Homepage:** https://catenaris.ai/
 
 Machine-checked formal verification workbench for **MLIR Linalg** kernels lowered through Huawei Ascend's FlagTree (`--triton-to-linalg-incubated`) compiler pipeline on real **FlagOS / FlagGems** operators. Powered by **pure Lean 4.23.0** (`0 sorry`, `0 custom axioms`, zero Mathlib dependencies) with a zero-dependency Python web workbench and bounded evaluator.
 
